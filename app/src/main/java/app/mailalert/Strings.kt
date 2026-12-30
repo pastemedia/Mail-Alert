@@ -56,7 +56,8 @@ private val labelResources = mapOf(
     "Bills and subscriptions" to R.string.label_bills_subscriptions,
     "Payment speaker" to R.string.label_payment_speaker,
     "Alerts and insights" to R.string.label_alerts_insights,
-    "Android delivery" to R.string.label_android_delivery
+    "Android delivery" to R.string.label_android_delivery,
+    "About" to R.string.label_about
 )
 
 /**

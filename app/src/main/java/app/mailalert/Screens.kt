@@ -3,6 +3,7 @@ package app.mailalert
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -551,6 +552,31 @@ private fun Preferences(
             Note("History is encrypted on this phone. Codes expire from memory within five minutes. Android may retain copied codes on the clipboard.")
             TextButton(onClick = { confirmErase = true }) {
                 Text("Disconnect and erase local data", color = coral)
+            }
+        }
+        Panel {
+            Heading("About")
+            Note("MailAlert ${BuildConfig.VERSION_NAME}")
+            Note("Author · SB Luwang\nPublisher · Omega Offset Printers")
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://omegaoffsetprinters.in")))
+                        }.onFailure { activity.message = "omegaoffsetprinters.in" }
+                    }
+                ) {
+                    Text("omegaoffsetprinters.in")
+                }
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            activity.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:Mail@omegaoffsetprinters.com")))
+                        }.onFailure { activity.message = "Mail@omegaoffsetprinters.com" }
+                    }
+                ) {
+                    Text("Mail@omegaoffsetprinters.com")
+                }
             }
         }
     }

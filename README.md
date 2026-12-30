@@ -1,5 +1,7 @@
 # MailAlert • Android 0.4 personal test build
 
+**Author:** SB Luwang · **Publisher:** Omega Offset Printers · **Website:** [omegaoffsetprinters.in](https://omegaoffsetprinters.in) · **Contact:** Mail@omegaoffsetprinters.com
+
 MailAlert turns selected incoming Gmail messages into Android notifications. It is an independent email reader, not a bank service. Never rely on an email alert as proof of payment. Verify the transaction in your bank app.
 
 ## Try it without Gmail

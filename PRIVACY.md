@@ -1,6 +1,12 @@
-# MailAlert 0.3 privacy notice · pre-release draft
+# MailAlert 0.4 Privacy Notice
 
-The publisher must add the operator's legal identity, grievance contact, policy URL, effective date, authorised processors and applicable jurisdiction after review of the actual deployment.
+- **Author:** SB Luwang
+- **Publisher / Operator:** Omega Offset Printers
+- **Website:** https://omegaoffsetprinters.in
+- **Privacy, Support & Grievance Contact:** Mail@omegaoffsetprinters.com
+- **Effective Date:** December 30, 2026
+
+*(Pre-release draft — confirm hosted policy URLs on `omegaoffsetprinters.in`, authorised processors, and applicable jurisdiction review before public store distribution.)*
 
 ## What the app reads
 
@@ -19,12 +25,14 @@ Optional Android notification access lets the system deliver notifications from 
 
 ## Optional cloud services
 
-Cloud push uses Google identity, Gmail watch, Pub/Sub, Firebase messaging and an operator relay. The relay receives your address and mailbox change metadata. It keeps a hash of the address and a device token for up to eight days of eligibility per registration. An address hash remains personal data. Physical cleanup depends on Firestore TTL. Push does not forward email bodies or codes. Disabling it requests removal online and immediately stops local handling. Gmail watches expire separately.
+Firebase and cloud push are completely optional. Users may run MailAlert 100% locally without Firebase, or supply their own free-tier Firebase project configuration inside the app.
 
-If configured and enabled, merchant mode sends the Google identity token, payment identifier, reference and amount to the operator's verification endpoint for a Razorpay lookup. The endpoint stores a short-lived payment identifier to prevent repeat announcements. The app cannot move funds. Processor logging, hosting locations and retention must be confirmed by the operator before launch.
+Cloud push uses Google identity, Gmail watch, Pub/Sub, Firebase messaging and a relay. The relay receives your address and mailbox change metadata. It keeps a hash of the address and a device token for up to eight days of eligibility per registration. An address hash remains personal data. Physical cleanup depends on Firestore TTL. Push does not forward email bodies or codes. Disabling it requests removal online and immediately stops local handling. Gmail watches expire separately.
+
+If configured and enabled, merchant mode sends the Google identity token, payment identifier, reference and amount to the configured verification endpoint for a Razorpay lookup. The endpoint stores a short-lived payment identifier to prevent repeat announcements. The app cannot move funds. Processor logging, hosting locations and retention must be confirmed before launch.
 
 ## Access and deletion
 
-Review, correct and delete individual entries in Inbox. Disconnect and erase clears local accounts, history and preferences after device authentication. A working device credential or enrolled biometric is required. Android app storage can also be cleared through system settings. Remove the Google grant at https://myaccount.google.com/connections and revoke Android notification access separately. Remove your own statement exports. For server-side requests use the publisher's verified privacy contact once published.
+Review, correct and delete individual entries in Inbox. Disconnect and erase clears local accounts, history and preferences after device authentication. A working device credential or enrolled biometric is required. Android app storage can also be cleared through system settings. Remove the Google grant at https://myaccount.google.com/connections and revoke Android notification access separately. Remove your own statement exports. For privacy, support, grievance, or server-side requests, contact **Omega Offset Printers** at Mail@omegaoffsetprinters.com.
 
-Use of Google user data is limited to requested user-facing features. The publisher must validate compliance with the Google API Services User Data Policy, including Limited Use, before offering the service.
+Use of Google user data is limited to requested user-facing features. Compliance with the Google API Services User Data Policy, including Limited Use, must be maintained for any public release.

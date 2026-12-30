@@ -1,8 +1,14 @@
 {
-  "name":"mailalert-relay",
-  "private":true,
-  "main":"index.js",
-  "engines":{"node":"22"},
-  "scripts":{"test":"node --test"},
-  "dependencies":{"firebase-admin":"^13.4.0","firebase-functions":"^6.4.0","google-auth-library":"^9.15.1"}
+  "name": "mailalert-relay",
+  "private": true,
+  "author": "SB Luwang <Mail@omegaoffsetprinters.com>",
+  "homepage": "https://omegaoffsetprinters.in",
+  "main": "index.js",
+  "engines": { "node": "22" },
+  "scripts": { "test": "node --test" },
+  "dependencies": {
+    "firebase-admin": "^13.4.0",
+    "firebase-functions": "^6.4.0",
+    "google-auth-library": "^9.15.1"
+  }
 }

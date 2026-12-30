@@ -51,4 +51,5 @@
     <string name="label_payment_speaker">Payment speaker</string>
     <string name="label_alerts_insights">Alerts and insights</string>
     <string name="label_android_delivery">Android delivery</string>
+    <string name="label_about">About</string>
 </resources>

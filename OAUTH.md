@@ -7,13 +7,17 @@ Use a dedicated, publisher-owned Google project shared by Gmail API, Android OAu
 | Field | Value |
 |---|---|
 | Product | MailAlert |
+| Author | SB Luwang |
+| Publisher | Omega Offset Printers |
+| Website / Domain | https://omegaoffsetprinters.in (`omegaoffsetprinters.in`) |
+| Support & Privacy Contact | Mail@omegaoffsetprinters.com |
 | Android package | app.mailalert |
 | Existing test APK certificate SHA-1 | 8A:16:24:FB:8B:DE:8D:99:6E:70:02:79:46:68:05:ED:55:48:12:B2 |
 | Existing test APK certificate SHA-256 | 81:DF:DF:0F:9B:5F:56:49:5F:83:A8:AD:B5:80:08:E9:C5:7F:63:17:BD:5D:63:10:CF:EF:5F:56:38:06:16:6D |
 | Restricted Gmail scope | https://www.googleapis.com/auth/gmail.readonly |
 | Additional identity for optional relay | Google ID token with verified email and Web client audience |
 | Production certificate | Obtain from Play App Signing for the exact store package |
-| Pending publisher details | Legal name, public support and privacy contacts, verified domain, homepage, privacy and terms URLs, private developer contact and test account |
+| Pending verification items | Verified domain ownership for `omegaoffsetprinters.in`, hosted homepage/privacy/terms URLs, and dedicated review test account |
 
 Confirm the Play package is available before the initial upload. The Android app uses native Google authorisation. Never put a web client secret in an APK. Re-register each independently signed variant.
 
