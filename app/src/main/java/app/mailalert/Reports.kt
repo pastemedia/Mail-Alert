@@ -276,8 +276,8 @@ fun Controls(activity: MainActivity, revision: Int) {
         Heading("Speaker controls")
         Toggle(activity, "merchant", "Merchant mode · verified payments only", false, revision)
         Note(
-            if (!Push.ready || !BuildConfig.VERIFY_URL.startsWith("https://")) {
-                "Provider unavailable in this build. Merchant mode silences all real announcements."
+            if (!Push.isMerchantReady(activity)) {
+                "Provider unavailable in this build or custom Firebase config. Merchant mode silences all real announcements."
             } else {
                 "Merchant mode sends payment ID, UPI reference and amount to the Razorpay verification service. Capture is not final settlement."
             }

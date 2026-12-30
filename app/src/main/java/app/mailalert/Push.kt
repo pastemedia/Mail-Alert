@@ -37,21 +37,21 @@ import javax.net.ssl.HttpsURLConnection
 class RelayHttpException(val statusCode: Int) : IOException("Relay HTTP $statusCode")
 
 object Push {
-    val ready: Boolean = listOf(
-        BuildConfig.PROJECT_ID,
-        BuildConfig.APP_ID,
-        BuildConfig.API_KEY,
-        BuildConfig.SENDER_ID,
-        BuildConfig.WEB_CLIENT
-    ).all { it.isNotBlank() } && BuildConfig.RELAY_URL.startsWith("https://")
+    fun activeConfig(context: Context): FirebaseConfig = CloudConfig.load(context)
+
+    fun isReady(context: Context): Boolean = activeConfig(context).isPushReady
+
+    fun isMerchantReady(context: Context): Boolean = activeConfig(context).isMerchantReady
 
     /**
      * Interactive Google ID sign-in via AndroidX Credential Manager for enabling push delivery.
      * Verifies that the selected credential matches the connected primary Gmail address.
      */
     suspend fun requestIdentityToken(activity: Activity, expectedEmail: String): String {
+        val cfg = activeConfig(activity)
+        require(cfg.webClientId.isNotBlank()) { "Web Client ID is not configured" }
         val option = GetGoogleIdOption.Builder()
-            .setServerClientId(BuildConfig.WEB_CLIENT)
+            .setServerClientId(cfg.webClientId)
             .setFilterByAuthorizedAccounts(false)
             .setAutoSelectEnabled(false)
             .build()
@@ -76,7 +76,9 @@ object Push {
      * or exposing the Gmail OAuth access token to the relay.
      */
     fun backgroundIdToken(context: Context, email: String): String {
-        val scope = "audience:server:client_id:${BuildConfig.WEB_CLIENT}"
+        val webClient = activeConfig(context).webClientId
+        require(webClient.isNotBlank()) { "Web Client ID is not configured" }
+        val scope = "audience:server:client_id:$webClient"
         return GoogleAuthUtil.getToken(context.applicationContext, Account(email, "com.google"), scope)
     }
 
@@ -89,24 +91,57 @@ object Push {
         }
     }
 
+    /**
+     * Initializes (or safely re-initializes if the user updated their own Firebase keys at runtime)
+     * the default FirebaseApp using the active runtime configuration.
+     */
     @Synchronized
     fun messaging(context: Context): FirebaseMessaging {
-        if (FirebaseApp.getApps(context).none { it.name == FirebaseApp.DEFAULT_APP_NAME }) {
+        val cfg = activeConfig(context)
+        require(cfg.hasFirebaseApp) { "Firebase is not configured" }
+        val existing = FirebaseApp.getApps(context).firstOrNull { it.name == FirebaseApp.DEFAULT_APP_NAME }
+        val matches = existing != null &&
+            existing.options.projectId == cfg.projectId &&
+            existing.options.applicationId == cfg.appId &&
+            existing.options.apiKey == cfg.apiKey &&
+            existing.options.gcmSenderId == cfg.senderId
+
+        if (!matches) {
+            existing?.delete()
             FirebaseApp.initializeApp(
-                context,
+                context.applicationContext,
                 FirebaseOptions.Builder()
-                    .setProjectId(BuildConfig.PROJECT_ID)
-                    .setApplicationId(BuildConfig.APP_ID)
-                    .setApiKey(BuildConfig.API_KEY)
-                    .setGcmSenderId(BuildConfig.SENDER_ID)
+                    .setProjectId(cfg.projectId)
+                    .setApplicationId(cfg.appId)
+                    .setApiKey(cfg.apiKey)
+                    .setGcmSenderId(cfg.senderId)
                     .build()
             )
         }
         return FirebaseMessaging.getInstance()
     }
 
+    @Synchronized
+    fun resetFirebaseApp(context: Context) {
+        FirebaseApp.getApps(context)
+            .firstOrNull { it.name == FirebaseApp.DEFAULT_APP_NAME }
+            ?.delete()
+    }
+
+    fun verifyLocalFirebase(context: Context): Result<String> = runCatching {
+        val cfg = activeConfig(context)
+        val errors = CloudConfig.validate(cfg)
+        require(errors.isEmpty()) { errors.first() }
+        messaging(context)
+        if (cfg.isPushReady) {
+            "Firebase project '${cfg.projectId}' is ready for cloud push."
+        } else {
+            "Firebase keys saved for '${cfg.projectId}'. Add your Web Client ID and Relay URL when you are ready to enable push."
+        }
+    }
+
     fun renew(context: Context) {
-        if (!ready || !context.config.getBoolean("push", false)) return
+        if (!isReady(context) || !context.config.getBoolean("push", false)) return
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
@@ -121,6 +156,7 @@ object Push {
         val prefs = context.config
         val wasEnabled = prefs.getBoolean("push", false)
         val email = prefs.getString("email", null)
+        val cfg = activeConfig(context)
         prefs.edit()
             .remove("push")
             .remove("watchUntil")
@@ -129,7 +165,7 @@ object Push {
             .apply()
         WorkManager.getInstance(context).cancelUniqueWork("watch")
 
-        if (ready && wasEnabled && email != null) {
+        if (cfg.isPushReady && wasEnabled && email != null) {
             val appContext = context.applicationContext
             val service = messaging(appContext)
             val pool = Executors.newSingleThreadExecutor()
@@ -138,7 +174,7 @@ object Push {
                     val idToken = backgroundIdToken(appContext, email)
                     val deviceToken = Tasks.await(service.token, 15, TimeUnit.SECONDS)
                     if (!appContext.config.getBoolean("push", false)) {
-                        register(idToken, deviceToken, remove = true)
+                        register(cfg.relayUrl, idToken, deviceToken, remove = true)
                     }
                 } catch (_: Exception) {
                     // Offline routes expire automatically. Local reception stops immediately.
@@ -152,9 +188,13 @@ object Push {
         }
     }
 
-    fun register(idToken: String, deviceToken: String, remove: Boolean = false) {
+    fun register(context: Context, idToken: String, deviceToken: String, remove: Boolean = false) {
+        register(activeConfig(context).relayUrl, idToken, deviceToken, remove)
+    }
+
+    fun register(relayUrl: String, idToken: String, deviceToken: String, remove: Boolean = false) {
         post(
-            BuildConfig.RELAY_URL,
+            relayUrl,
             idToken,
             JSONObject().put("token", deviceToken).put("remove", remove)
         )
@@ -184,10 +224,11 @@ class Watch(private val context: Context, params: WorkerParameters) : Worker(con
     override fun doWork(): Result {
         val prefs = context.config
         val email = prefs.getString("email", null) ?: return Result.success()
+        val cfg = Push.activeConfig(context)
 
         fun active(): Boolean =
             !isStopped &&
-                Push.ready &&
+                cfg.isPushReady &&
                 prefs.getBoolean("push", false) &&
                 prefs.getString("email", null) == email
 
@@ -197,7 +238,7 @@ class Watch(private val context: Context, params: WorkerParameters) : Worker(con
             val idToken = Push.backgroundIdToken(context, email)
             val deviceToken = Tasks.await(Push.messaging(context).token, 30, TimeUnit.SECONDS)
             if (!active()) return Result.success()
-            Push.register(idToken, deviceToken)
+            Push.register(cfg.relayUrl, idToken, deviceToken)
 
             val authResult = Tasks.await(
                 Identity.getAuthorizationClient(context).authorize(request(email)),
@@ -206,7 +247,7 @@ class Watch(private val context: Context, params: WorkerParameters) : Worker(con
             )
             val api = Gmail(requireNotNull(authResult.accessToken))
             check(api.email().equals(email, ignoreCase = true))
-            val expiration = api.watch()
+            val expiration = api.watch(cfg.projectId)
 
             if (active()) {
                 prefs.edit()
@@ -265,8 +306,8 @@ class MailApplication : android.app.Application() {
                 }
             }
         }
-        if (Push.ready && config.getBoolean("push", false)) {
-            Push.messaging(this)
+        if (Push.isReady(this) && config.getBoolean("push", false)) {
+            runCatching { Push.messaging(this) }
         }
     }
 }
@@ -288,13 +329,15 @@ class Merchant(private val context: Context, params: WorkerParameters) : Worker(
     override fun doWork(): Result {
         val id = inputData.getString("entry") ?: return Result.failure()
         val prefs = context.config
+        val cfg = Push.activeConfig(context)
         val session = prefs.getLong("start", 0)
 
         fun enabled(): Boolean =
             session != 0L &&
                 session == prefs.getLong("start", 0) &&
                 prefs.getBoolean("merchant", false) &&
-                prefs.getBoolean("speaker", false)
+                prefs.getBoolean("speaker", false) &&
+                cfg.isMerchantReady
 
         val entry = synchronized(Store) {
             if (enabled()) Store.records(context).get(id) else null
@@ -308,7 +351,7 @@ class Merchant(private val context: Context, params: WorkerParameters) : Worker(
             val idToken = Push.backgroundIdToken(context, entry.source)
             check(enabled())
             Push.post(
-                BuildConfig.VERIFY_URL,
+                cfg.verifyUrl,
                 idToken,
                 JSONObject()
                     .put("id", entry.paymentId)

@@ -176,8 +176,8 @@ class MainActivity : FragmentActivity() {
 
     fun enablePush() {
         val email = config.getString("email", null)
-        if (email == null || !Push.ready) {
-            message = "Push delivery is unavailable in this build."
+        if (email == null || !Push.isReady(this)) {
+            message = "Add your Firebase keys in Easy Setup first, or use MailAlert without Firebase."
             return
         }
         message = "Confirming Google identity for push delivery…"
@@ -187,7 +187,7 @@ class MainActivity : FragmentActivity() {
                 config.edit().putBoolean("push", true).remove("watchError").remove("watchErrorCode").apply()
                 withContext(Dispatchers.IO) {
                     val deviceToken = Tasks.await(Push.messaging(applicationContext).token, 20, TimeUnit.SECONDS)
-                    Push.register(idToken, deviceToken)
+                    Push.register(applicationContext, idToken, deviceToken)
                 }
                 Push.renew(this@MainActivity)
                 message = "Setting up push delivery…"

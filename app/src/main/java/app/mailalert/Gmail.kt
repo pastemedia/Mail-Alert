@@ -72,10 +72,10 @@ class Gmail(private val token: String) {
         }
     }
 
-    fun watch(): Long = requestJson(
+    fun watch(projectId: String = BuildConfig.PROJECT_ID): Long = requestJson(
         "watch",
         JSONObject()
-            .put("topicName", "projects/${BuildConfig.PROJECT_ID}/topics/mailalert")
+            .put("topicName", "projects/$projectId/topics/mailalert")
             .put("labelIds", JSONArray().put("INBOX"))
             .put("labelFilterBehavior", "INCLUDE")
     ).getLong("expiration")

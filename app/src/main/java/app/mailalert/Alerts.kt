@@ -212,8 +212,7 @@ object Alerts {
             alert.paymentId.isNotEmpty() &&
             source == prefs.getString("email", null) &&
             alert.ref.matches(Regex("[0-9]{12}")) &&
-            Push.ready &&
-            BuildConfig.VERIFY_URL.startsWith("https://")
+            Push.isMerchantReady(context)
         ) {
             Merchant.check(context, id)
         }

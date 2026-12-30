@@ -132,6 +132,7 @@ fun MailApp(activity: MainActivity) {
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var showFirebaseSetup by remember { mutableStateOf(false) }
 
     val colorScheme = if (isSystemInDarkTheme()) {
         darkColorScheme(primary = lime, secondaryContainer = pine)
@@ -213,15 +214,26 @@ fun MailApp(activity: MainActivity) {
                                 last = prefs.getLong("last", 0)
                             )
                         }
-                        if (!notificationsEnabled) {
+                        val listenerGranted = nm.isNotificationListenerAccessGranted(
+                            ComponentName(activity, GmailSignal::class.java)
+                        )
+                        val showWizard = !prefs.getBoolean("setupDismissed", false) &&
+                            (!notificationsEnabled || email == null || (!prefs.getBoolean("wake", false) && !prefs.getBoolean("push", false)))
+                        if (showWizard) {
+                            item {
+                                EasySetupCard(
+                                    activity = activity,
+                                    notificationsEnabled = notificationsEnabled,
+                                    listenerGranted = listenerGranted,
+                                    onOpenFirebaseSetup = { showFirebaseSetup = true }
+                                )
+                            }
+                        } else if (!notificationsEnabled) {
                             item {
                                 Button(onClick = activity::notifications) {
                                     Text(activity.label("Enable notifications"))
                                 }
                             }
-                        }
-                        if (email == null) {
-                            item { Connect(activity) }
                         }
                         val waitingCount = prefs.getInt("waiting", 0)
                         if (waitingCount > 0) {
@@ -235,20 +247,6 @@ fun MailApp(activity: MainActivity) {
                         }
                         if (email == null) {
                             item { Samples(activity, notificationsEnabled) }
-                        }
-                        val listenerGranted = nm.isNotificationListenerAccessGranted(
-                            ComponentName(activity, GmailSignal::class.java)
-                        )
-                        if (!locked &&
-                            email != null &&
-                            prefs.getLong("watchUntil", 0) < System.currentTimeMillis() &&
-                            (!prefs.getBoolean("wake", false) || !listenerGranted)
-                        ) {
-                            item {
-                                TextButton(onClick = { vm.tab = 3 }) {
-                                    Text("Set up faster Gmail alerts →")
-                                }
-                            }
                         }
                     }
 
@@ -304,9 +302,21 @@ fun MailApp(activity: MainActivity) {
                     }
                     if (!locked && tab == 4) item { Reports(activity, entries, reminders) }
                     if (!locked && tab == 2) item { Rules(activity, revision) }
-                    if (!locked && tab == 3) item { Preferences(activity, notificationsEnabled, revision) }
+                    if (!locked && tab == 3) {
+                        item {
+                            Preferences(
+                                activity = activity,
+                                enabled = notificationsEnabled,
+                                revision = revision,
+                                onOpenFirebaseSetup = { showFirebaseSetup = true }
+                            )
+                        }
+                    }
                 }
             }
+        }
+        if (showFirebaseSetup) {
+            OwnFirebaseDialog(activity = activity, onDismiss = { showFirebaseSetup = false })
         }
     }
 }
@@ -493,7 +503,12 @@ private fun Rules(activity: MainActivity, revision: Int) {
 }
 
 @Composable
-private fun Preferences(activity: MainActivity, enabled: Boolean, revision: Int) {
+private fun Preferences(
+    activity: MainActivity,
+    enabled: Boolean,
+    revision: Int,
+    onOpenFirebaseSetup: () -> Unit
+) {
     val prefs = activity.config
     val nm = activity.getSystemService(NotificationManager::class.java)
     val granted = nm.isNotificationListenerAccessGranted(ComponentName(activity, GmailSignal::class.java))
@@ -501,7 +516,7 @@ private fun Preferences(activity: MainActivity, enabled: Boolean, revision: Int)
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Connect(activity)
-        Delivery(activity)
+        Delivery(activity, onOpenFirebaseSetup)
         Controls(activity, revision)
         Extras(activity, revision)
         Panel {
@@ -580,29 +595,56 @@ private fun Insights(rows: List<Entry>) {
 }
 
 @Composable
-private fun Delivery(activity: MainActivity) {
+private fun Delivery(activity: MainActivity, onOpenFirebaseSetup: () -> Unit) {
     val prefs = activity.config
     val until = prefs.getLong("watchUntil", 0)
     val active = prefs.getBoolean("push", false)
+    val cfg = Push.activeConfig(activity)
+    val ready = cfg.isPushReady
     Panel {
         Heading("Fast email alerts")
         Note(
             when {
-                !Push.ready -> "Cloud push is unavailable in this build. For quicker alerts, enable Gmail notification checks below."
-                !prefs.contains("email") -> "Connect Gmail first."
-                prefs.getBoolean("watchError", false) -> "Push setup failed. Reconnect to try again. Scheduled checks continue."
-                active && until > System.currentTimeMillis() -> "Push active · renews before ${stamp(until)}"
-                active -> "Waiting for Google to confirm delivery."
-                else -> "Get a wake-up when your inbox changes."
+                !ready && cfg.hasFirebaseApp ->
+                    "Firebase project '${cfg.projectId}' is saved. Add your Web Client ID and Relay URL to turn on cloud push, or keep using local alerts for free."
+                !ready ->
+                    "Firebase is optional. MailAlert works 100% locally without it. To use cloud push on your own Firebase free tier, import your google-services.json below."
+                !prefs.contains("email") ->
+                    "Connect your Google account first."
+                prefs.getBoolean("watchError", false) ->
+                    "Push setup failed. Reconnect to try again. Local scheduled checks continue."
+                active && until > System.currentTimeMillis() ->
+                    "Push active (${cfg.projectId}) · renews before ${stamp(until)}"
+                active ->
+                    "Waiting for Google to confirm push delivery."
+                else ->
+                    "Firebase project '${cfg.projectId}' is ready. Enable cloud wake-ups whenever you want."
             }
         )
-        if (Push.ready && prefs.contains("email")) {
-            Note("The relay receives your Google identity, mailbox change events and device token. Email contents and codes stay on this phone. One phone per account.")
+        OutlinedButton(onClick = onOpenFirebaseSetup) {
+            Text(
+                when (cfg.source) {
+                    ConfigSource.USER_CUSTOM -> "Manage my Firebase key (${cfg.projectId})"
+                    ConfigSource.BUILT_IN -> "Use my own Firebase key instead"
+                    ConfigSource.NONE -> "Set up my own free-tier Firebase key (optional)"
+                }
+            )
+        }
+        if (ready && prefs.contains("email")) {
+            Note("Your relay only receives your Google identity, mailbox change ping, and device token. Email text and OTPs stay on this phone.")
             if (!active || prefs.getBoolean("watchError", false)) {
-                Button(onClick = activity::enablePush) { Text("Enable with Google") }
+                Button(onClick = activity::enablePush) { Text("Enable cloud push") }
             }
             if (active) {
-                TextButton(onClick = { Push.disable(activity) }) { Text("Disable push") }
+                TextButton(onClick = { Push.disable(activity) }) { Text("Disable cloud push") }
+            }
+        }
+        if (prefs.getBoolean("setupDismissed", false)) {
+            TextButton(onClick = {
+                prefs.edit().remove("setupDismissed").apply()
+                activity.viewModel.tab = 0
+            }) {
+                Text("Show Easy Setup checklist on Home")
             }
         }
     }
