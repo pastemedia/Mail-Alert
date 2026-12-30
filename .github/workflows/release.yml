@@ -29,12 +29,12 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run tests, lint, and build R8 release APK
+      - name: Run tests, lint, and build R8 release APK & Play Store AAB
         run: |
-          ./gradlew testDebugUnitTest lintDebug assembleRelease
+          ./gradlew testDebugUnitTest lintDebug assembleRelease bundleRelease
           python3 checks/migration.py
 
-      - name: Package, sign, and checksum release APKs
+      - name: Package, sign, and checksum release APK and AAB
         id: pkg
         shell: bash
         env:
@@ -64,6 +64,14 @@ jobs:
               --ks-key-alias "${KEY_ALIAS}" \
               --key-pass "env:KEY_PASS" \
               --out "$SIGNED" release-dist/aligned.apk
+
+            AAB="release-dist/MailAlert-${VERSION}-play.aab"
+            cp app/build/outputs/bundle/release/app-release.aab "$AAB"
+            jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
+              -keystore release-dist/upload.keystore \
+              -storepass:env KEYSTORE_PASS \
+              -keypass:env KEY_PASS \
+              "$AAB" "${KEY_ALIAS}" >/dev/null
             rm -f release-dist/upload.keystore
             echo "signed_kind=production" >> "$GITHUB_OUTPUT"
           else
@@ -81,6 +89,8 @@ jobs:
               --key-pass pass:android \
               --out "$SIGNED" release-dist/aligned.apk
             rm -f release-dist/test.keystore
+            AAB="release-dist/MailAlert-${VERSION}-play-unsigned.aab"
+            cp app/build/outputs/bundle/release/app-release.aab "$AAB"
             echo "signed_kind=test" >> "$GITHUB_OUTPUT"
           fi
 
@@ -90,8 +100,9 @@ jobs:
           echo "sha1=${FORMATTED_SHA1}" >> "$GITHUB_OUTPUT"
           echo "signed_file=$(basename "$SIGNED")" >> "$GITHUB_OUTPUT"
           echo "unsigned_file=$(basename "$UNSIGNED")" >> "$GITHUB_OUTPUT"
+          echo "aab_file=$(basename "$AAB")" >> "$GITHUB_OUTPUT"
 
-          (cd release-dist && sha256sum "$(basename "$SIGNED")" "$(basename "$UNSIGNED")" > SHA256SUMS.txt)
+          (cd release-dist && sha256sum "$(basename "$AAB")" "$(basename "$SIGNED")" "$(basename "$UNSIGNED")" > SHA256SUMS.txt)
           cat release-dist/SHA256SUMS.txt
 
       - name: Publish GitHub Release
@@ -102,6 +113,7 @@ jobs:
           VERSION="${{ steps.pkg.outputs.version }}"
           SIGNED="${{ steps.pkg.outputs.signed_file }}"
           UNSIGNED="${{ steps.pkg.outputs.unsigned_file }}"
+          AAB="${{ steps.pkg.outputs.aab_file }}"
           SHA1="${{ steps.pkg.outputs.sha1 }}"
 
           cat <<EOF > release-notes.md
@@ -110,9 +122,10 @@ jobs:
           **Author:** SB Luwang · **Publisher:** Omega Offset Printers · **Website:** https://omegaoffsetprinters.in · **Support:** Mail@omegaoffsetprinters.com
 
           ## Downloads
-          - **\`${SIGNED}\`** — R8-minified, resource-shrunk release APK (\`debuggable = false\`), ready to install on Android 10–16.
+          - **\`${AAB}\`** — Google Play Store Android App Bundle (upload to Play Console Internal Testing / Production; see \`PLAY_STORE.md\`).
+          - **\`${SIGNED}\`** — R8-minified, resource-shrunk release APK (\`debuggable = false\`).
             - **Signing SHA-1** (for Android OAuth client registration): \`${SHA1}\`
-          - **\`${UNSIGNED}\`** — Unsigned R8 release APK for operators signing with their own durable keystore.
+          - **\`${UNSIGNED}\`** — Unsigned R8 release APK for manual signing with your own keystore.
           - **\`SHA256SUMS.txt\`** — SHA-256 verification checksums.
 
           ## Highlights
@@ -125,10 +138,11 @@ jobs:
           EOF
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "release-dist/${SIGNED}" "release-dist/${UNSIGNED}" release-dist/SHA256SUMS.txt --clobber
+            gh release upload "$TAG" "release-dist/${AAB}" "release-dist/${SIGNED}" "release-dist/${UNSIGNED}" release-dist/SHA256SUMS.txt --clobber
             gh release edit "$TAG" --title "MailAlert v${VERSION}" --notes-file release-notes.md
           else
             gh release create "$TAG" \
+              "release-dist/${AAB}" \
               "release-dist/${SIGNED}" \
               "release-dist/${UNSIGNED}" \
               release-dist/SHA256SUMS.txt \
