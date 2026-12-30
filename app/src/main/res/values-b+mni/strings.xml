@@ -52,4 +52,14 @@
     <string name="label_alerts_insights">ꯄꯥꯎ ꯑꯃꯁꯨꯡ ꯈꯪꯖꯤꯟꯕ</string>
     <string name="label_android_delivery">Android ꯄꯥꯎ</string>
     <string name="label_about">ꯃꯔꯝꯗ</string>
+    <string name="label_easy_setup">ꯂꯥꯏꯅꯥ ꯁꯦꯇꯑꯞ</string>
+    <string name="label_allow_notifications">ꯄꯥꯎ ꯄꯤꯕ ꯌꯥꯕꯤꯌꯨ</string>
+    <string name="label_connect_google_account">Google ꯑꯦꯀꯥꯎꯟꯠ ꯁꯝꯅꯕꯤꯌꯨ</string>
+    <string name="label_fast_alerts_optional">ꯊꯨꯅꯥ ꯄꯥꯎ (ꯑꯣꯞꯁꯅꯦꯜ)</string>
+    <string name="label_enable_cloud_push">ꯀ꯭ꯂꯥꯎꯗ ꯄꯨꯁ ꯍꯥꯡꯕꯤꯌꯨ</string>
+    <string name="label_disable_cloud_push">ꯀ꯭ꯂꯥꯎꯗ ꯄꯨꯁ ꯊꯤꯡꯕꯤꯌꯨ</string>
+    <string name="label_import_google_services">google-services.json ꯄꯨꯁꯤꯜꯂꯀꯎ</string>
+    <string name="label_save_verify">ꯊꯝꯕꯤꯌꯨ ꯑꯃꯁꯨꯡ ꯆꯦꯛ ꯇꯧꯕꯤꯌꯨ</string>
+    <string name="label_hide">ꯂꯣꯠꯄꯤꯌꯨ</string>
+    <string name="label_open_app_info">App Info ꯍꯥꯡꯕꯤꯌꯨ</string>
 </resources>

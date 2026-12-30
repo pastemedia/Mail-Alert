@@ -52,4 +52,14 @@
     <string name="label_alerts_insights">अलर्ट और जानकारी</string>
     <string name="label_android_delivery">Android सूचनाएँ</string>
     <string name="label_about">परिचय</string>
+    <string name="label_easy_setup">आसान सेटअप</string>
+    <string name="label_allow_notifications">सूचनाओं की अनुमति दें</string>
+    <string name="label_connect_google_account">अपना Google खाता जोड़ें</string>
+    <string name="label_fast_alerts_optional">तेज़ अलर्ट (वैकल्पिक)</string>
+    <string name="label_enable_cloud_push">क्लाउड पुश चालू करें</string>
+    <string name="label_disable_cloud_push">क्लाउड पुश बंद करें</string>
+    <string name="label_import_google_services">google-services.json आयात करें</string>
+    <string name="label_save_verify">सहेजें और जाँचें</string>
+    <string name="label_hide">छिपाएँ</string>
+    <string name="label_open_app_info">ऐप जानकारी खोलें</string>
 </resources>

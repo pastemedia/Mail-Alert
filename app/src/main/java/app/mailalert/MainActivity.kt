@@ -111,14 +111,31 @@ class MainActivity : FragmentActivity() {
     }
 
     fun notifications() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            !getSystemService(NotificationManager::class.java).areNotificationsEnabled()
-        ) {
+        val nm = getSystemService(NotificationManager::class.java)
+        val askedBefore = config.getBoolean("askedNotif", false)
+        val canPrompt = Build.VERSION.SDK_INT >= 33 &&
+            !nm.areNotificationsEnabled() &&
+            (!askedBefore || shouldShowRequestPermissionRationale("android.permission.POST_NOTIFICATIONS"))
+        if (canPrompt) {
+            config.edit().putBoolean("askedNotif", true).apply()
             notificationPermission.launch("android.permission.POST_NOTIFICATIONS")
         } else {
+            runCatching {
+                startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                )
+            }
+        }
+    }
+
+    fun openAppInfo() {
+        runCatching {
             startActivity(
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", packageName, null)
+                )
             )
         }
     }
@@ -182,17 +199,32 @@ class MainActivity : FragmentActivity() {
         }
         message = "Confirming Google identity for push delivery…"
         lifecycleScope.launch {
+            val idToken = try {
+                Push.requestIdentityToken(this@MainActivity, email)
+            } catch (_: Exception) {
+                message = "Push sign-in was cancelled or did not match your connected account."
+                return@launch
+            }
             try {
-                val idToken = Push.requestIdentityToken(this@MainActivity, email)
-                config.edit().putBoolean("push", true).remove("watchError").remove("watchErrorCode").apply()
                 withContext(Dispatchers.IO) {
                     val deviceToken = Tasks.await(Push.messaging(applicationContext).token, 20, TimeUnit.SECONDS)
                     Push.register(applicationContext, idToken, deviceToken)
                 }
+                config.edit()
+                    .putBoolean("push", true)
+                    .remove("watchError")
+                    .remove("watchErrorCode")
+                    .apply()
                 Push.renew(this@MainActivity)
-                message = "Setting up push delivery…"
+                message = "Push registered. Activating Gmail watch…"
+            } catch (err: RelayHttpException) {
+                message = when (err.statusCode) {
+                    404 -> "Your Firebase key is valid, but the optional push relay is not deployed at this URL yet. See SETUP.md or use local mode."
+                    401, 403 -> "Push relay rejected authentication (HTTP ${err.statusCode}). Check your Web Client ID."
+                    else -> "Push relay returned HTTP ${err.statusCode}. Check your Relay URL or try again."
+                }
             } catch (_: Exception) {
-                message = "Push sign-in was cancelled or did not match your connected account."
+                message = "Could not reach the push relay. Check your internet connection or Relay URL."
             }
         }
     }

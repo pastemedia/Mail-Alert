@@ -5,7 +5,9 @@ import android.provider.Settings
 import android.util.Patterns
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -13,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,10 +24,14 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.Locale
 
 @Composable
 fun Reports(activity: MainActivity, rows: List<Entry>, reminders: List<Reminder>) {
@@ -99,9 +106,15 @@ fun Reports(activity: MainActivity, rows: List<Entry>, reminders: List<Reminder>
                 value = budget,
                 onValueChange = { budget = it.filter(Char::isDigit).take(10) },
                 label = { Text("Rupees") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true
             )
-            Button(onClick = { prefs.edit().putString("budget", budget).apply() }) {
+            Button(
+                onClick = {
+                    prefs.edit().putString("budget", budget).apply()
+                    activity.message = if (budget.isBlank()) "Monthly budget cleared" else "Monthly budget saved"
+                }
+            ) {
                 Text(activity.label("Save"))
             }
             val limit = (prefs.getString("budget", "")?.toLongOrNull() ?: 0) * 100
@@ -145,12 +158,14 @@ private fun Bills(activity: MainActivity, list: List<Reminder>) {
             value = day,
             onValueChange = { day = it.filter(Char::isDigit).take(2) },
             label = { Text("Day 1–31") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true
         )
         OutlinedTextField(
             value = value,
             onValueChange = { value = it.filter(Char::isDigit).take(10) },
             label = { Text(activity.label("Amount ₹")) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true
         )
         Button(
@@ -162,6 +177,7 @@ private fun Bills(activity: MainActivity, list: List<Reminder>) {
                 val item = Reminder(name.trim(), day.toInt(), type, value.toLong() * 100)
                 activity.change { it.remind(item) }
                 activity.reports(enabled = true)
+                activity.message = "Reminder saved"
                 name = ""
                 value = ""
                 day = ""
@@ -178,46 +194,55 @@ fun Controls(activity: MainActivity, revision: Int) {
     var mailbox by remember { mutableStateOf("") }
     var sender by remember { mutableStateOf("") }
     var confirmImport by remember { mutableStateOf(false) }
+    val connectedBoxes = activity.mailboxes()
 
     Panel {
         Heading("Mailboxes")
-        activity.mailboxes().forEach { address ->
-            TextButton(onClick = { activity.connectAccount(address) }) {
-                Text("Reconnect · $address")
+        if (connectedBoxes.isEmpty()) {
+            Note("Read-only access covers your mailbox. MailAlert checks new bank and code emails on this phone. No mail is sent or changed.")
+            Button(onClick = activity::connect, modifier = Modifier.fillMaxWidth()) {
+                Text(activity.label("Continue with Google"))
             }
-        }
-        OutlinedTextField(
-            value = mailbox,
-            onValueChange = { mailbox = it.trim() },
-            label = { Text("Google account on this phone") },
-            singleLine = true
-        )
-        Button(
-            enabled = Patterns.EMAIL_ADDRESS.matcher(mailbox).matches(),
-            onClick = { activity.verify { activity.connectAccount(mailbox) } }
-        ) {
-            Text("Add Gmail account")
-        }
-        Note("All connected accounts share this inbox. Cloud push covers the first account. Others use Gmail triggers and scheduled checks.")
-        if (prefs.contains("email")) {
-            OutlinedButton(onClick = { confirmImport = true }) { Text("Import previous 30 days") }
-        }
-        if (confirmImport) {
-            TextButton(
-                onClick = {
-                    activity.verify {
-                        val edit = prefs.edit()
-                        activity.mailboxes().forEachIndexed { index, address ->
-                            val key = if (index == 0) "import" else "import:$address"
-                            edit.putLong(key, System.currentTimeMillis() - 30 * DAY)
-                        }
-                        edit.apply()
-                        activity.schedule()
-                        confirmImport = false
-                    }
+        } else {
+            connectedBoxes.forEach { address ->
+                TextButton(onClick = { activity.connectAccount(address) }) {
+                    Text("Reconnect · $address")
                 }
+            }
+            OutlinedTextField(
+                value = mailbox,
+                onValueChange = { mailbox = it.trim() },
+                label = { Text("Add another Google account") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(
+                enabled = Patterns.EMAIL_ADDRESS.matcher(mailbox).matches(),
+                onClick = { activity.verify { activity.connectAccount(mailbox) } }
             ) {
-                Text("Confirm import · no historical popups")
+                Text("Add Gmail account")
+            }
+            Note("All connected accounts share this inbox. Optional cloud push covers the first account; others use local Gmail triggers and scheduled sync.")
+            OutlinedButton(onClick = { confirmImport = true }) { Text("Import previous 30 days") }
+            if (confirmImport) {
+                TextButton(
+                    onClick = {
+                        activity.verify {
+                            val edit = prefs.edit()
+                            connectedBoxes.forEachIndexed { index, address ->
+                                val key = if (index == 0) "import" else "import:$address"
+                                edit.putLong(key, System.currentTimeMillis() - 30 * DAY)
+                            }
+                            edit.apply()
+                            activity.schedule()
+                            confirmImport = false
+                            activity.message = "30-day history import queued"
+                        }
+                    }
+                ) {
+                    Text("Confirm import · no historical popups")
+                }
             }
         }
 
@@ -234,7 +259,9 @@ fun Controls(activity: MainActivity, revision: Int) {
             value = sender,
             onValueChange = { sender = it.trim().lowercase() },
             singleLine = true,
-            label = { Text("Exact address") }
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            label = { Text("Exact address") },
+            modifier = Modifier.fillMaxWidth()
         )
         Button(
             enabled = sender.matches(Regex("[a-z0-9._+-]+@[a-z0-9.-]+[.][a-z]{2,}")) && senders.size < 10,
@@ -272,55 +299,114 @@ fun Controls(activity: MainActivity, revision: Int) {
         Note("MailAlert reads matching Gmail messages on this phone. Optional push sends mailbox metadata and a device token to the relay. Check the bank app before releasing goods. You can revoke Google access in Google Account connections.")
     }
 
-    Panel {
-        Heading("Speaker controls")
-        Toggle(activity, "merchant", "Merchant mode · verified payments only", false, revision)
-        Note(
-            if (!Push.isMerchantReady(activity)) {
-                "Provider unavailable in this build or custom Firebase config. Merchant mode silences all real announcements."
-            } else {
-                "Merchant mode sends payment ID, UPI reference and amount to the Razorpay verification service. Capture is not final settlement."
-            }
-        )
-        Note("Android controls Bluetooth and speaker routing. Choose a voice by its Android voice name.")
-        TextButton(onClick = { activity.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }) {
-            Text("Bluetooth settings")
-        }
-        Text("Personal announcement")
-        Chips(listOf("Standard", "Brief", "Check bank"), prefs.getString("phrase", "Standard").orEmpty()) {
-            prefs.edit().putString("phrase", it).apply()
-        }
-        Text("Notification preview")
-        val previewTitle = if (prefs.getBoolean("compact", false)) {
-            "SBI · ₹150 · ${activity.words.debit}"
-        } else {
-            "₹150 · ${activity.words.debit}"
-        }
-        Note("$previewTitle   /   UPI · ••4521")
+    SpeakerPanel(activity, revision)
+}
 
-        listOf("rate" to "Speed", "volume" to "Volume").forEach { (key, label) ->
-            var sliderValue by remember { mutableFloatStateOf(prefs.getFloat(key, if (key == "rate") 1f else 0.8f)) }
-            Text("$label · ${(sliderValue * 100).toInt()}%")
-            Slider(
-                value = sliderValue,
-                onValueChange = { sliderValue = it },
-                valueRange = if (key == "rate") 0.5f..1.75f else 0f..1f,
-                onValueChangeFinished = { prefs.edit().putFloat(key, sliderValue).apply() }
+@Composable
+private fun SpeakerPanel(activity: MainActivity, revision: Int) {
+    val prefs = activity.config
+    val speakerOn = prefs.getBoolean("speaker", false)
+    Panel {
+        Heading("Payment speaker")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Read new credits aloud", Modifier.weight(1f))
+            Switch(
+                checked = speakerOn,
+                onCheckedChange = { enabled ->
+                    prefs.edit().putBoolean("speaker", enabled).apply()
+                    if (!enabled) Speaker.stop()
+                }
             )
         }
-        Note("Start and end hour · equal hours allow all day")
-        listOf("fromHour", "toHour").forEach { key ->
-            Chips((0..23).map { it.toString() }, prefs.getInt(key, 0).toString()) {
-                prefs.edit().putInt(key, it.toInt()).apply()
+        Note("People nearby can hear the amount. Only recent credits are spoken, while unlocked and audible. Email alone cannot confirm payment.")
+
+        if (speakerOn) {
+            OutlinedButton(
+                onClick = { Speaker.credit(activity, 35_000, System.currentTimeMillis(), sample = true) }
+            ) {
+                Text("Try a sample · ₹350")
+            }
+            Note(
+                if (prefs.getBoolean("noVoice", false)) "Install an offline Android speech voice."
+                else "Uses an offline voice with English fallback."
+            )
+
+            HorizontalDivider()
+            Toggle(activity, "merchant", "Merchant mode · verified payments only", false, revision)
+            Note(
+                if (!Push.isMerchantReady(activity)) {
+                    "Provider unavailable in this build or custom Firebase config. Merchant mode silences all real announcements."
+                } else {
+                    "Merchant mode sends payment ID, UPI reference and amount to the Razorpay verification service. Capture is not final settlement."
+                }
+            )
+            TextButton(
+                onClick = {
+                    runCatching { activity.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+                }
+            ) {
+                Text("Bluetooth settings")
+            }
+            Text("Personal announcement")
+            Chips(listOf("Standard", "Brief", "Check bank"), prefs.getString("phrase", "Standard").orEmpty()) {
+                prefs.edit().putString("phrase", it).apply()
+            }
+            Text("Notification preview")
+            val previewTitle = if (prefs.getBoolean("compact", false)) {
+                "SBI · ₹150 · ${activity.words.debit}"
+            } else {
+                "₹150 · ${activity.words.debit}"
+            }
+            Note("$previewTitle   /   UPI · ••4521")
+
+            listOf("rate" to "Speed", "volume" to "Volume").forEach { (key, label) ->
+                var sliderValue by remember { mutableFloatStateOf(prefs.getFloat(key, if (key == "rate") 1f else 0.8f)) }
+                Text("$label · ${(sliderValue * 100).toInt()}%")
+                Slider(
+                    value = sliderValue,
+                    onValueChange = { sliderValue = it },
+                    valueRange = if (key == "rate") 0.5f..1.75f else 0f..1f,
+                    onValueChangeFinished = { prefs.edit().putFloat(key, sliderValue).apply() }
+                )
+            }
+
+            Note("Active speaking hours · equal hours allow all day")
+            HourStepper(
+                label = "Start hour",
+                hour = prefs.getInt("fromHour", 0),
+                onChange = { prefs.edit().putInt("fromHour", it).apply() }
+            )
+            HourStepper(
+                label = "End hour",
+                hour = prefs.getInt("toHour", 0),
+                onChange = { prefs.edit().putInt("toHour", it).apply() }
+            )
+
+            val voices = prefs.getStringSet("voices", emptySet()).orEmpty()
+            if (voices.isNotEmpty()) {
+                Chips(listOf("Default") + voices, prefs.getString("voice", "Default").orEmpty()) {
+                    prefs.edit().putString("voice", it).apply()
+                }
+            } else {
+                Note("Play a sample to discover available offline voices.")
             }
         }
-        val voices = prefs.getStringSet("voices", emptySet()).orEmpty()
-        if (voices.isNotEmpty()) {
-            Chips(listOf("Default") + voices, prefs.getString("voice", "Default").orEmpty()) {
-                prefs.edit().putString("voice", it).apply()
-            }
-        } else {
-            Note("Play a sample to discover available offline voices.")
-        }
+    }
+}
+
+@Composable
+private fun HourStepper(label: String, hour: Int, onChange: (Int) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(label, Modifier.weight(1f))
+        OutlinedButton(onClick = { onChange((hour + 23) % 24) }) { Text("−") }
+        Text(
+            text = String.format(Locale.ROOT, "%02d:00", hour),
+            fontWeight = FontWeight.Bold
+        )
+        OutlinedButton(onClick = { onChange((hour + 1) % 24) }) { Text("+") }
     }
 }

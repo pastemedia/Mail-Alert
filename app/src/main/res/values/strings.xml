@@ -52,4 +52,14 @@
     <string name="label_alerts_insights">Alerts and insights</string>
     <string name="label_android_delivery">Android delivery</string>
     <string name="label_about">About</string>
+    <string name="label_easy_setup">Easy setup</string>
+    <string name="label_allow_notifications">Allow notifications</string>
+    <string name="label_connect_google_account">Connect your Google account</string>
+    <string name="label_fast_alerts_optional">Fast alerts (optional)</string>
+    <string name="label_enable_cloud_push">Enable cloud push</string>
+    <string name="label_disable_cloud_push">Disable cloud push</string>
+    <string name="label_import_google_services">Import google-services.json</string>
+    <string name="label_save_verify">Save &amp; Verify</string>
+    <string name="label_hide">Hide</string>
+    <string name="label_open_app_info">Open App Info</string>
 </resources>

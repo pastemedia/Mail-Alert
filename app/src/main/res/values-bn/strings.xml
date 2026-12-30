@@ -52,4 +52,14 @@
     <string name="label_alerts_insights">সতর্কতা ও বিশ্লেষণ</string>
     <string name="label_android_delivery">Android সরবরাহ</string>
     <string name="label_about">সম্পর্কে</string>
+    <string name="label_easy_setup">সহজ সেটআপ</string>
+    <string name="label_allow_notifications">বিজ্ঞপ্তির অনুমতি দিন</string>
+    <string name="label_connect_google_account">আপনার Google অ্যাকাউন্ট যুক্ত করুন</string>
+    <string name="label_fast_alerts_optional">দ্রুত সতর্কতা (ঐচ্ছিক)</string>
+    <string name="label_enable_cloud_push">ক্লাউড পুশ চালু করুন</string>
+    <string name="label_disable_cloud_push">ক্লাউড পুশ বন্ধ করুন</string>
+    <string name="label_import_google_services">google-services.json আমদানি করুন</string>
+    <string name="label_save_verify">সংরক্ষণ ও যাচাই করুন</string>
+    <string name="label_hide">লুকান</string>
+    <string name="label_open_app_info">অ্যাপ তথ্য খুলুন</string>
 </resources>

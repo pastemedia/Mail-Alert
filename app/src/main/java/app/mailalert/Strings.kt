@@ -57,7 +57,17 @@ private val labelResources = mapOf(
     "Payment speaker" to R.string.label_payment_speaker,
     "Alerts and insights" to R.string.label_alerts_insights,
     "Android delivery" to R.string.label_android_delivery,
-    "About" to R.string.label_about
+    "About" to R.string.label_about,
+    "Easy setup" to R.string.label_easy_setup,
+    "Allow notifications" to R.string.label_allow_notifications,
+    "Connect your Google account" to R.string.label_connect_google_account,
+    "Fast alerts (optional)" to R.string.label_fast_alerts_optional,
+    "Enable cloud push" to R.string.label_enable_cloud_push,
+    "Disable cloud push" to R.string.label_disable_cloud_push,
+    "Import google-services.json" to R.string.label_import_google_services,
+    "Save & Verify" to R.string.label_save_verify,
+    "Hide" to R.string.label_hide,
+    "Open App Info" to R.string.label_open_app_info
 )
 
 /**

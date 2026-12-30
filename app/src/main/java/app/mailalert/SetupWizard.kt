@@ -2,9 +2,9 @@ package app.mailalert
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -62,14 +64,14 @@ fun EasySetupCard(
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "Easy setup · $completed of 3 done",
+                text = "${activity.label("Easy setup")} · $completed / 3",
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
             if (step1Done && step2Done) {
                 TextButton(onClick = { prefs.edit().putBoolean("setupDismissed", true).apply() }) {
-                    Text("Hide")
+                    Text(activity.label("Hide"))
                 }
             }
         }
@@ -77,7 +79,7 @@ fun EasySetupCard(
 
         SetupStepRow(
             number = "1",
-            title = "Allow notifications",
+            title = activity.label("Allow notifications"),
             done = step1Done,
             subtitle = if (step1Done) "Popups are allowed on this phone." else "Let MailAlert alert you when a payment or OTP arrives."
         ) {
@@ -90,7 +92,7 @@ fun EasySetupCard(
 
         SetupStepRow(
             number = "2",
-            title = "Connect your Google account",
+            title = activity.label("Connect your Google account"),
             done = step2Done,
             subtitle = if (step2Done) "Connected to $email (read-only)." else "Read-only access on your phone. MailAlert never sends, edits, or deletes email."
         ) {
@@ -103,11 +105,13 @@ fun EasySetupCard(
 
         SetupStepRow(
             number = "3",
-            title = "Fast alerts (optional)",
+            title = activity.label("Fast alerts (optional)"),
             done = step3Done,
             subtitle = when {
                 pushActive -> "Using your own Firebase push (${activeFirebase.projectId})."
                 wakeOn -> "Fast Gmail wake-up is active (100% local, no Firebase needed)."
+                prefs.getBoolean("wake", false) && !listenerGranted ->
+                    "Almost done: Android Notification Access is still OFF for MailAlert. Turn it ON in settings below to finish."
                 else -> "Works without Firebase! Turn on Gmail wake-up for faster local alerts, or optionally add your own free-tier Firebase key."
             }
         ) {
@@ -116,11 +120,32 @@ fun EasySetupCard(
                     OutlinedButton(
                         onClick = {
                             prefs.edit().putBoolean("wake", true).apply()
-                            activity.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                            activity.message = "Find MailAlert, turn it ON, then press Back."
+                            runCatching {
+                                activity.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                                activity.message = "Find MailAlert, turn it ON, then press Back."
+                            }.onFailure {
+                                activity.message = "Open Android Settings → Notification access → MailAlert."
+                            }
                         }
                     ) {
-                        Text("Recommended: Fast local alerts (No Firebase)")
+                        Text(
+                            if (prefs.getBoolean("wake", false) && !listenerGranted) {
+                                "Finish: Grant Notification Access"
+                            } else {
+                                "Recommended: Fast local alerts (No Firebase)"
+                            }
+                        )
+                    }
+                    if (Build.VERSION.SDK_INT >= 33 && !listenerGranted) {
+                        Note("Grayed out as a 'Restricted setting' on Android 13+? Open App Info → tap ⋮ (top right) → Allow restricted settings, then retry.")
+                        TextButton(onClick = activity::openAppInfo) {
+                            Text(activity.label("Open App Info"))
+                        }
+                    }
+                }
+                if (activeFirebase.isPushReady && email != null && !pushActive) {
+                    Button(onClick = activity::enablePush) {
+                        Text(activity.label("Enable cloud push"))
                     }
                 }
                 TextButton(onClick = onOpenFirebaseSetup) {
@@ -227,18 +252,22 @@ fun OwnFirebaseDialog(
                 Note("Firebase is completely optional. MailAlert works without it. If you want cloud push on your own Firebase free tier:")
                 Note("1. Open Firebase Console and create a free project.\n2. Add an Android app with package name app.mailalert.\n3. Download google-services.json and import it below.")
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(
                         onClick = {
-                            activity.startActivity(
-                                Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse("https://console.firebase.google.com/?utm_source=antigravity")
+                            runCatching {
+                                activity.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://console.firebase.google.com/?utm_source=antigravity")
+                                    )
                                 )
-                            )
+                            }.onFailure {
+                                errorText = "Could not open browser. Visit console.firebase.google.com."
+                            }
                         }
                     ) {
-                        Text("Open Firebase")
+                        Text("Open Firebase Console")
                     }
                     OutlinedButton(
                         onClick = {
@@ -247,7 +276,7 @@ fun OwnFirebaseDialog(
                             statusText = "Copied package name: ${CloudConfig.PACKAGE_NAME}"
                         }
                     ) {
-                        Text("Copy app ID")
+                        Text("Copy package (app.mailalert)")
                     }
                 }
 
@@ -255,7 +284,7 @@ fun OwnFirebaseDialog(
                     onClick = { jsonPicker.launch(arrayOf("application/json", "application/octet-stream", "*/*")) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Import google-services.json")
+                    Text(activity.label("Import google-services.json"))
                 }
 
                 if (statusText.isNotEmpty()) {
@@ -286,13 +315,14 @@ fun OwnFirebaseDialog(
                         value = senderId,
                         onValueChange = { senderId = it.filter(Char::isDigit) },
                         label = { Text("Project Number (Sender ID)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = appId,
                         onValueChange = { appId = it.trim() },
-                        label = { Text("Android App ID (1:...:android:...)") },
+                        label = { Text("Firebase Android App ID (1:...:android:...)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -373,7 +403,7 @@ fun OwnFirebaseDialog(
                         }
                 }
             ) {
-                Text("Save & Verify")
+                Text(activity.label("Save & Verify"))
             }
         },
         dismissButton = {

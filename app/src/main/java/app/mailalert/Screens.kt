@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CheckCircle
@@ -64,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -135,6 +137,14 @@ fun MailApp(activity: MainActivity) {
     val scope = rememberCoroutineScope()
     var showFirebaseSetup by remember { mutableStateOf(false) }
 
+    val lastSync = prefs.getLong("last", 0L)
+    LaunchedEffect(lastSync) {
+        if (lastSync > 0L && activity.message == "Refresh queued") {
+            activity.message = ""
+        }
+    }
+    val matched = remember(entries) { matchedRefunds(entries) }
+
     val colorScheme = if (isSystemInDarkTheme()) {
         darkColorScheme(primary = lime, secondaryContainer = pine)
     } else {
@@ -194,7 +204,7 @@ fun MailApp(activity: MainActivity) {
                                 }
                             }
                         }
-                        if (!locked && activity.message.isNotEmpty()) {
+                        if (activity.message.isNotEmpty()) {
                             Text(
                                 text = activity.message,
                                 modifier = Modifier
@@ -212,14 +222,16 @@ fun MailApp(activity: MainActivity) {
                                 rows = entries.filter { it.isCounted() && it.event != "Refund" },
                                 locked = locked,
                                 connected = email != null,
-                                last = prefs.getLong("last", 0)
+                                last = lastSync
                             )
                         }
                         val listenerGranted = nm.isNotificationListenerAccessGranted(
                             ComponentName(activity, GmailSignal::class.java)
                         )
+                        val wakeReady = prefs.getBoolean("wake", false) && listenerGranted
+                        val pushReady = prefs.getBoolean("push", false) && Push.isReady(activity)
                         val showWizard = !prefs.getBoolean("setupDismissed", false) &&
-                            (!notificationsEnabled || email == null || (!prefs.getBoolean("wake", false) && !prefs.getBoolean("push", false)))
+                            (!notificationsEnabled || email == null || (!wakeReady && !pushReady))
                         if (showWizard) {
                             item {
                                 EasySetupCard(
@@ -268,7 +280,7 @@ fun MailApp(activity: MainActivity) {
                             item { Note("New transactions appear after sync.") }
                         }
                         items(entries.filterNot { it.archived }.take(8), key = { it.id }) { entry ->
-                            EntryCard(entry, matched = false) {
+                            EntryCard(entry, matched = entry.id in matched) {
                                 vm.selectedBank = entry.bank
                                 vm.tab = 1
                             }
@@ -377,20 +389,6 @@ private fun Summary(rows: List<Entry>, locked: Boolean, connected: Boolean, last
 }
 
 @Composable
-private fun Connect(activity: MainActivity) {
-    Panel {
-        Heading(activity.config.getString("email", null) ?: "Connect your Gmail")
-        Note("Read-only access covers your mailbox. MailAlert checks new bank and code emails on this phone. No mail is sent or changed.")
-        Button(onClick = activity::connect, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                if (activity.config.contains("email")) "Reconnect Google account"
-                else activity.label("Continue with Google")
-            )
-        }
-    }
-}
-
-@Composable
 private fun Samples(activity: MainActivity, enabled: Boolean) {
     Panel {
         Heading("Try a notification")
@@ -409,13 +407,19 @@ private fun Samples(activity: MainActivity, enabled: Boolean) {
                         if (!enabled) {
                             activity.notifications()
                         } else {
-                            Alerts.post(
+                            val posted = Alerts.post(
                                 activity,
                                 "sample${sampleAlert.kind}",
                                 System.currentTimeMillis(),
                                 sampleAlert,
                                 test = true
                             )
+                            if (posted) {
+                                activity.message = "Sample ${sampleAlert.kind.name} alert sent."
+                            } else {
+                                activity.message = "The ${sampleAlert.kind.name} alert channel is turned off in Android settings."
+                                activity.notifications()
+                            }
                         }
                     },
                     contentPadding = PaddingValues(horizontal = 12.dp)
@@ -466,12 +470,16 @@ private fun Rules(activity: MainActivity, revision: Int) {
                 value = low,
                 onValueChange = { low = it.filter(Char::isDigit).take(10) },
                 modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
                 label = { Text("Min ₹") }
             )
             OutlinedTextField(
                 value = high,
                 onValueChange = { high = it.filter(Char::isDigit).take(10) },
                 modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
                 label = { Text("Max ₹") }
             )
         }
@@ -516,9 +524,8 @@ private fun Preferences(
     var confirmErase by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Connect(activity)
-        Delivery(activity, onOpenFirebaseSetup)
         Controls(activity, revision)
+        Delivery(activity, onOpenFirebaseSetup)
         Extras(activity, revision)
         Panel {
             Heading("Android delivery")
@@ -659,10 +666,10 @@ private fun Delivery(activity: MainActivity, onOpenFirebaseSetup: () -> Unit) {
         if (ready && prefs.contains("email")) {
             Note("Your relay only receives your Google identity, mailbox change ping, and device token. Email text and OTPs stay on this phone.")
             if (!active || prefs.getBoolean("watchError", false)) {
-                Button(onClick = activity::enablePush) { Text("Enable cloud push") }
+                Button(onClick = activity::enablePush) { Text(activity.label("Enable cloud push")) }
             }
             if (active) {
-                TextButton(onClick = { Push.disable(activity) }) { Text("Disable cloud push") }
+                TextButton(onClick = { Push.disable(activity) }) { Text(activity.label("Disable cloud push")) }
             }
         }
         if (prefs.getBoolean("setupDismissed", false)) {
@@ -718,29 +725,5 @@ private fun Extras(activity: MainActivity, revision: Int) {
             )
         }
         Note("Summarise today's recognised emails after 8 pm local time. Android may delay the report.")
-        HorizontalDivider()
-        Heading("Payment speaker")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Read new credits aloud", Modifier.weight(1f))
-            Switch(
-                checked = prefs.getBoolean("speaker", false),
-                onCheckedChange = {
-                    prefs.edit().putBoolean("speaker", it).apply()
-                    if (!it) Speaker.stop()
-                }
-            )
-        }
-        Note("People nearby can hear the amount. Only recent credits are spoken, while unlocked and audible. Email alone cannot confirm payment.")
-        if (prefs.getBoolean("speaker", false)) {
-            OutlinedButton(
-                onClick = { Speaker.credit(activity, 35_000, System.currentTimeMillis(), sample = true) }
-            ) {
-                Text("Try a sample · ₹350")
-            }
-            Note(
-                if (prefs.getBoolean("noVoice", false)) "Install an offline Android speech voice."
-                else "Uses an offline voice with English fallback."
-            )
-        }
     }
 }
