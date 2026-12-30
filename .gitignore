@@ -1,0 +1,17 @@
+.gradle/
+**/build/
+local.properties
+.idea/
+*.jks
+*.keystore
+node_modules/
+.env*
+.firebase/
+.kotlin/
+.firebaserc
+google-services.json
+*.pem
+*.p12
+.secret.local
+firebase-debug*.log
+*service-account*.json

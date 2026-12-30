@@ -1,0 +1,9 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Dedicated MailAlert project. Only the relay's IAM identity uses Firestore.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

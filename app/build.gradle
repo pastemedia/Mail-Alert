@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application' version '8.8.2'
+    id 'org.jetbrains.kotlin.android' version '2.0.21'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.0.21'
+    id 'org.jetbrains.kotlin.kapt' version '2.0.21'
+}
+android {
+    namespace 'app.mailalert'
+    compileSdk 35
+    defaultConfig {
+        ['PROJECT_ID','APP_ID','API_KEY','SENDER_ID','WEB_CLIENT','RELAY_URL','VERIFY_URL'].each { key ->
+            def value = providers.gradleProperty("MAILALERT_"+key).orElse("").get()
+            buildConfigField "String", key, groovy.json.JsonOutput.toJson(value)
+        }
+        applicationId 'app.mailalert'
+        minSdk 29
+        targetSdk 35
+        versionCode 3
+        versionName '0.3'
+    }
+    signingConfigs {
+        if(System.getenv("MAILALERT_KEYSTORE")) {
+            production {
+                storeFile file(System.getenv("MAILALERT_KEYSTORE"))
+                storePassword System.getenv("MAILALERT_STORE_PASSWORD")
+                keyAlias System.getenv("MAILALERT_KEY_ALIAS")
+                keyPassword System.getenv("MAILALERT_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        debug { debuggable false }
+        release {
+            if(System.getenv("MAILALERT_KEYSTORE")) signingConfig signingConfigs.production
+            debuggable false
+        }
+    }
+    buildFeatures { compose true; buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+}
+dependencies {
+    implementation platform('androidx.compose:compose-bom:2024.12.01')
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-core'
+    implementation 'androidx.activity:activity-compose:1.10.0'
+    implementation 'androidx.biometric:biometric:1.1.0'
+    implementation 'androidx.work:work-runtime-ktx:2.10.0'
+    implementation 'androidx.room:room-runtime:2.6.1'
+    kapt 'androidx.room:room-compiler:2.6.1'
+    implementation 'net.zetetic:sqlcipher-android:4.6.1@aar'
+    implementation 'androidx.sqlite:sqlite:2.4.0'
+    implementation 'com.google.android.gms:play-services-auth:21.3.0'
+    implementation 'com.google.firebase:firebase-messaging:24.1.0'
+    testImplementation 'junit:junit:4.13.2'
+}

@@ -1,0 +1,7 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {"collectionGroup":"mailalertDevices","fieldPath":"expires","ttl":true,"indexes":[]},
+    {"collectionGroup":"mailalertCaptures","fieldPath":"expires","ttl":true,"indexes":[]}
+  ]
+}
