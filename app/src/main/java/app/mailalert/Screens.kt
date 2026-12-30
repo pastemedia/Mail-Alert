@@ -251,8 +251,7 @@ fun MailApp(activity: MainActivity) {
                                 EasySetupCard(
                                     activity = activity,
                                     notificationsEnabled = notificationsEnabled,
-                                    listenerGranted = listenerGranted,
-                                    onOpenFirebaseSetup = { showFirebaseSetup = true }
+                                    listenerGranted = listenerGranted
                                 )
                             }
                         } else if (!notificationsEnabled) {
@@ -497,6 +496,7 @@ private fun Rules(activity: MainActivity, revision: Int) {
     val prefs = activity.config
     var low by remember { mutableStateOf((prefs.getLong("min", 0) / 100).toString()) }
     var high by remember { mutableStateOf(if (prefs.contains("max")) (prefs.getLong("max", 0) / 100).toString() else "") }
+    var showDomains by remember { mutableStateOf(false) }
 
     Panel {
         Heading("Alert types")
@@ -504,7 +504,7 @@ private fun Rules(activity: MainActivity, revision: Int) {
             Toggle(
                 activity,
                 kind.name,
-                if (kind == Kind.Review) "Unverified email notices" else kind.name,
+                if (kind == Kind.Review) "Unclear or unverified emails" else kind.name,
                 true,
                 revision
             )
@@ -549,10 +549,22 @@ private fun Rules(activity: MainActivity, revision: Int) {
         HorizontalDivider()
         Toggle(activity, "compact", "Bank first in popup", false, revision)
         Toggle(activity, "repeat", "Repeat pinned unread alerts daily", false, revision)
-        Heading("Banks")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = activity.label("Banks"),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f).semantics { heading() }
+            )
+            TextButton(onClick = { showDomains = !showDomains }) {
+                Text(if (showDomains) "Hide domains" else "Show domains")
+            }
+        }
         banks.forEach { (bank, hosts) ->
             Toggle(activity, bank, bank, true, revision)
-            Note(hosts)
+            if (showDomains) {
+                Note(hosts)
+            }
         }
     }
 }
@@ -568,38 +580,47 @@ private fun Preferences(
     val nm = activity.getSystemService(NotificationManager::class.java)
     val granted = nm.isNotificationListenerAccessGranted(ComponentName(activity, GmailSignal::class.java))
     var confirmErase by remember { mutableStateOf(false) }
+    var showAdvanced by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Controls(activity, revision)
-        Delivery(activity, onOpenFirebaseSetup)
+        MailboxesPanel(activity)
         Extras(activity, revision)
+        SpeakerPanel(activity, revision)
         Panel {
             Heading("Android delivery")
             Note(if (enabled) "Notifications allowed" else "Android notifications are off")
             Button(onClick = activity::notifications) { Text("Android notification settings") }
             Note("Choose a channel in Android settings to change sound, vibration or popups. Alerts stay hidden on the lock screen.")
             Toggle(activity, "wake", "Check on Gmail notifications", false, revision)
-            Note("Optional notification access lets Android deliver notifications from all apps. MailAlert only checks the app name to trigger Gmail sync. Otherwise checks run about every 15 minutes or later.")
+            Note("Android shows a standard warning for all apps — MailAlert only checks when Gmail pings and ignores every other app. Otherwise checks run about every 15 minutes.")
             OutlinedButton(
                 onClick = { activity.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
             ) {
                 Text(if (granted) "Manage notification access" else "Grant notification access")
             }
             Toggle(activity, "balance", "Include available balance", false, revision)
+            if (prefs.getBoolean("setupDismissed", false)) {
+                TextButton(onClick = {
+                    prefs.edit().remove("setupDismissed").apply()
+                    activity.viewModel.tab = 0
+                }) {
+                    Text("Show Easy Setup checklist on Home")
+                }
+            }
         }
         Samples(activity, enabled)
         Panel {
             Heading("Privacy")
             val activeCfg = Push.activeConfig(activity)
             val modeLine = if (prefs.getBoolean("push", false) && activeCfg.isPushReady) {
-                "✓ Delivery mode: Optional Firebase (${activeCfg.projectId})"
+                "✓ Alerts mode: Optional Cloud Push (${activeCfg.projectId})"
             } else {
-                "✓ Delivery mode: 100% Local (no Firebase)"
+                "✓ Alerts mode: 100% on this phone (private local mode)"
             }
             Note(
-                "✓ Local vault encrypted (SQLCipher + Android Keystore)\n" +
-                    "✓ Screenshots & recents blocked (FLAG_SECURE)\n" +
-                    "✓ Cloud backups disabled · Zero ads or analytics\n" +
+                "✓ Saved history is locked and encrypted on this phone\n" +
+                    "✓ Screenshots and app previews are blocked for your safety\n" +
+                    "✓ Cloud backups are turned off · Zero ads or tracking\n" +
                     modeLine
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -617,6 +638,22 @@ private fun Preferences(
             Note("Codes expire from memory within five minutes. Android may retain copied codes on the clipboard.")
             TextButton(onClick = { confirmErase = true }) {
                 Text("Disconnect and erase local data", color = coral)
+            }
+        }
+        Panel {
+            Heading("Advanced & Troubleshooting")
+            Note("Optional Firebase cloud push, extra email senders, history retention, and local diagnostics.")
+            OutlinedButton(
+                onClick = { showAdvanced = !showAdvanced },
+                modifier = Modifier.testTag("advanced_toggle")
+            ) {
+                Text(if (showAdvanced) "Hide advanced options" else "Show advanced options")
+            }
+            if (showAdvanced) {
+                HorizontalDivider()
+                DeliveryContent(activity, onOpenFirebaseSetup)
+                HorizontalDivider()
+                AdvancedControls(activity)
             }
         }
         Panel(Modifier.testTag("about_panel")) {
@@ -686,57 +723,48 @@ private fun Insights(rows: List<Entry>) {
 }
 
 @Composable
-private fun Delivery(activity: MainActivity, onOpenFirebaseSetup: () -> Unit) {
+private fun DeliveryContent(activity: MainActivity, onOpenFirebaseSetup: () -> Unit) {
     val prefs = activity.config
     val until = prefs.getLong("watchUntil", 0)
     val active = prefs.getBoolean("push", false)
     val cfg = Push.activeConfig(activity)
     val ready = cfg.isPushReady
-    Panel {
-        Heading("Fast email alerts")
-        Note(
-            when {
-                !ready && cfg.hasFirebaseApp ->
-                    "Firebase project '${cfg.projectId}' is saved. Add your Web Client ID and Relay URL to turn on cloud push, or keep using local alerts for free."
-                !ready ->
-                    "Firebase is optional. MailAlert works 100% locally without it. To use cloud push on your own Firebase free tier, import your google-services.json below."
-                !prefs.contains("email") ->
-                    "Connect your Google account first."
-                prefs.getBoolean("watchError", false) ->
-                    "Push setup failed. Reconnect to try again. Local scheduled checks continue."
-                active && until > System.currentTimeMillis() ->
-                    "Push active (${cfg.projectId}) · renews before ${stamp(until)}"
-                active ->
-                    "Waiting for Google to confirm push delivery."
-                else ->
-                    "Firebase project '${cfg.projectId}' is ready. Enable cloud wake-ups whenever you want."
+
+    Heading("Fast email alerts")
+    Note(
+        when {
+            !ready && cfg.hasFirebaseApp ->
+                "Firebase project '${cfg.projectId}' is saved. Add your Web Client ID and Relay URL to turn on cloud push, or keep using local alerts for free."
+            !ready ->
+                "Firebase is optional. MailAlert works 100% locally without it. To use cloud push on your own Firebase free tier, import your google-services.json below."
+            !prefs.contains("email") ->
+                "Connect your Google account first."
+            prefs.getBoolean("watchError", false) ->
+                "Push setup failed. Reconnect to try again. Local scheduled checks continue."
+            active && until > System.currentTimeMillis() ->
+                "Push active (${cfg.projectId}) · renews before ${stamp(until)}"
+            active ->
+                "Waiting for Google to confirm push delivery."
+            else ->
+                "Firebase project '${cfg.projectId}' is ready. Enable cloud wake-ups whenever you want."
+        }
+    )
+    OutlinedButton(onClick = onOpenFirebaseSetup) {
+        Text(
+            when (cfg.source) {
+                ConfigSource.USER_CUSTOM -> "Manage my Firebase key (${cfg.projectId})"
+                ConfigSource.BUILT_IN -> "Use my own Firebase key instead"
+                ConfigSource.NONE -> "Set up my own free-tier Firebase key (optional)"
             }
         )
-        OutlinedButton(onClick = onOpenFirebaseSetup) {
-            Text(
-                when (cfg.source) {
-                    ConfigSource.USER_CUSTOM -> "Manage my Firebase key (${cfg.projectId})"
-                    ConfigSource.BUILT_IN -> "Use my own Firebase key instead"
-                    ConfigSource.NONE -> "Set up my own free-tier Firebase key (optional)"
-                }
-            )
+    }
+    if (ready && prefs.contains("email")) {
+        Note("Your relay only receives your Google identity, mailbox change ping, and device token. Email text and OTPs stay on this phone.")
+        if (!active || prefs.getBoolean("watchError", false)) {
+            Button(onClick = activity::enablePush) { Text(activity.label("Enable cloud push")) }
         }
-        if (ready && prefs.contains("email")) {
-            Note("Your relay only receives your Google identity, mailbox change ping, and device token. Email text and OTPs stay on this phone.")
-            if (!active || prefs.getBoolean("watchError", false)) {
-                Button(onClick = activity::enablePush) { Text(activity.label("Enable cloud push")) }
-            }
-            if (active) {
-                TextButton(onClick = { Push.disable(activity) }) { Text(activity.label("Disable cloud push")) }
-            }
-        }
-        if (prefs.getBoolean("setupDismissed", false)) {
-            TextButton(onClick = {
-                prefs.edit().remove("setupDismissed").apply()
-                activity.viewModel.tab = 0
-            }) {
-                Text("Show Easy Setup checklist on Home")
-            }
+        if (active) {
+            TextButton(onClick = { Push.disable(activity) }) { Text(activity.label("Disable cloud push")) }
         }
     }
 }

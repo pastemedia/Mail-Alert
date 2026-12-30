@@ -223,9 +223,16 @@ fun Inbox(
         Chips(listOf("All") + rows.map { it.bank }.distinct(), bank.ifEmpty { "All" }) {
             selectBank(if (it == "All") "" else it)
         }
+        if (bank.isEmpty() && trimmedQuery.isEmpty() && visible.isNotEmpty()) {
+            FilterChip(
+                selected = vm.groupByBank,
+                onClick = { vm.groupByBank = !vm.groupByBank },
+                label = { Text(activity.label("Group by bank")) }
+            )
+        }
         if (visible.isEmpty()) Note("No matching transactions.")
 
-        if (bank.isEmpty() && query.isEmpty()) {
+        if (vm.groupByBank && bank.isEmpty() && trimmedQuery.isEmpty()) {
             visible.groupBy { it.bank }.forEach { (name, thread) ->
                 Box(Modifier.fillMaxWidth().clickable { selectBank(name) }) {
                     Panel {
@@ -235,7 +242,7 @@ fun Inbox(
                     }
                 }
             }
-        } else {
+        } else if (visible.isNotEmpty()) {
             Note("Swipe to archive or restore. Tap to edit.")
             visible.take(limit).forEach { entry ->
                 key(entry.id, entry.archived) {

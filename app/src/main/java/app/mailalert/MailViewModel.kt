@@ -32,6 +32,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     var tab by mutableIntStateOf(0)
     var selectedBank by mutableStateOf("")
     var inboxView by mutableStateOf("All")
+    var groupByBank by mutableStateOf(false)
     var searchQuery by mutableStateOf("")
     var reportPeriod by mutableStateOf("Month")
     var reportAccount by mutableStateOf("All")

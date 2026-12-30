@@ -39,16 +39,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Plain-English, zero-jargon setup checklist shown on Home for new users and accessible from Settings.
- * Makes Firebase 100% optional: local Gmail alerts work out of the box with zero cloud setup,
- * while anyone can optionally import their own free-tier Firebase `google-services.json` in one tap.
+ * Plain-English, zero-jargon 3-step setup card shown on Home for everyday users.
+ * Keeps technical/optional Firebase configuration tucked inside Settings -> Advanced.
  */
 @Composable
 fun EasySetupCard(
     activity: MainActivity,
     notificationsEnabled: Boolean,
-    listenerGranted: Boolean,
-    onOpenFirebaseSetup: () -> Unit
+    listenerGranted: Boolean
 ) {
     val prefs = activity.config
     val email = prefs.getString("email", null)
@@ -75,7 +73,7 @@ fun EasySetupCard(
                 }
             }
         }
-        Note("No technical setup or Firebase account is required. You can use MailAlert 100% locally for free, or plug in your own free-tier Firebase key anytime.")
+        Note("Three quick steps to start getting bank and OTP popups directly on your phone.")
 
         SetupStepRow(
             number = "1",
@@ -108,15 +106,15 @@ fun EasySetupCard(
             title = activity.label("Fast alerts (optional)"),
             done = step3Done,
             subtitle = when {
-                pushActive -> "Using your own Firebase push (${activeFirebase.projectId})."
-                wakeOn -> "Fast Gmail wake-up is active (100% local, no Firebase needed)."
+                pushActive -> "Fast cloud alerts are active."
+                wakeOn -> "Fast alerts are active on your phone."
                 prefs.getBoolean("wake", false) && !listenerGranted ->
-                    "Almost done: Android Notification Access is still OFF for MailAlert. Turn it ON in settings below to finish."
-                else -> "Works without Firebase! Turn on Gmail wake-up for faster local alerts, or optionally add your own free-tier Firebase key."
+                    "Almost done: turn ON MailAlert under Notification Access below so alerts arrive right away."
+                else -> "Get alerts within seconds instead of waiting 15 minutes. Android shows a standard warning for all apps — MailAlert only checks when Gmail pings and ignores every other app."
             }
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!wakeOn) {
+                if (!wakeOn && !pushActive) {
                     OutlinedButton(
                         onClick = {
                             prefs.edit().putBoolean("wake", true).apply()
@@ -130,9 +128,9 @@ fun EasySetupCard(
                     ) {
                         Text(
                             if (prefs.getBoolean("wake", false) && !listenerGranted) {
-                                "Finish: Grant Notification Access"
+                                "Finish: Turn ON Notification Access"
                             } else {
-                                "Recommended: Fast local alerts (No Firebase)"
+                                "Turn on fast alerts"
                             }
                         )
                     }
@@ -142,20 +140,6 @@ fun EasySetupCard(
                             Text(activity.label("Open App Info"))
                         }
                     }
-                }
-                if (activeFirebase.isPushReady && email != null && !pushActive) {
-                    Button(onClick = activity::enablePush) {
-                        Text(activity.label("Enable cloud push"))
-                    }
-                }
-                TextButton(onClick = onOpenFirebaseSetup) {
-                    Text(
-                        if (activeFirebase.source == ConfigSource.USER_CUSTOM) {
-                            "Manage my Firebase key (${activeFirebase.projectId})"
-                        } else {
-                            "Optional: Use my own free-tier Firebase key"
-                        }
-                    )
                 }
             }
         }
@@ -184,7 +168,7 @@ private fun SetupStepRow(
 }
 
 /**
- * Guided dialog allowing any non-technical user to optionally bring their own Firebase free-tier keys
+ * Guided dialog allowing users to optionally bring their own Firebase free-tier keys
  * via one-tap `google-services.json` import or manual entry, or remove them to stay 100% local.
  */
 @Composable
@@ -249,7 +233,7 @@ fun OwnFirebaseDialog(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Note("Firebase is completely optional. MailAlert works without it. If you want cloud push on your own Firebase free tier:")
+                Note("For most people, Local Mode (no Firebase) is the easiest choice. Cloud Push requires your own free Firebase project and deploying the small relay (see SETUP.md).")
                 Note("1. Open Firebase Console and create a free project.\n2. Add an Android app with package name app.mailalert.\n3. Download google-services.json and import it below.")
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -362,7 +346,7 @@ fun OwnFirebaseDialog(
                             Push.disable(activity)
                             CloudConfig.clearCustom(activity)
                             Push.resetFirebaseApp(activity)
-                            activity.message = "Custom Firebase key removed. MailAlert is running in local-only mode."
+                            activity.message = "Custom Firebase key removed. MailAlert is running on your phone without Firebase."
                             onDismiss()
                         }
                     ) {

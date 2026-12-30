@@ -67,17 +67,17 @@
     <string name="label_no_matching_txns">ꯆꯥꯅꯕ ꯁꯦꯜ ꯂꯧꯁꯤꯟ ꯊꯥꯗꯣꯛ ꯑꯃꯠꯇ ꯐꯪꯗ꯭ꯔꯦ꯫</string>
     <string name="label_swipe_hint">ꯊꯝꯅꯕ ꯅꯠꯇ꯭ꯔꯒ ꯍꯜꯂꯀꯅꯕ ꯁ꯭ꯋꯥꯏꯞ ꯇꯧꯕꯤꯌꯨ꯫ ꯁꯦꯝꯗꯣꯛꯅꯕ ꯅꯝꯕꯤꯌꯨ꯫</string>
     <string name="label_fictional_note">ꯆꯥꯡꯌꯦꯡꯒꯤ ꯄꯥꯎꯁꯤꯡ ꯅꯍꯥꯛꯀꯤ ꯄꯨꯋꯥꯔꯤꯗ ꯆꯪꯗꯦ꯫</string>
-    <string name="label_setup_intro">ꯇꯦꯛꯅꯤꯀꯦꯜ ꯁꯦꯇꯑꯞ ꯅꯠꯇ꯭ꯔꯒ Firebase ꯑꯦꯀꯥꯎꯟꯠ ꯆꯪꯗꯦ꯫ MailAlert ꯑꯁꯤ ꯐꯣꯟꯗ ꯃꯄꯨꯡ ꯐꯥꯅ ꯂꯦꯝꯅ ꯁꯤꯖꯤꯟꯅꯕ ꯌꯥꯏ, ꯅꯠꯇ꯭ꯔꯒ ꯅꯁꯥꯒꯤ Firebase ꯀꯤ ꯍꯥꯞꯆꯤꯟꯕ ꯌꯥꯏ꯫</string>
+    <string name="label_setup_intro">ꯅꯍꯥꯛꯀꯤ ꯐꯣꯟꯗ ꯕꯦꯉ꯭ꯛ ꯑꯃꯁꯨꯡ OTP ꯄꯣꯞꯑꯞ ꯐꯪꯅꯕ ꯂꯥꯏꯕ ꯈꯣꯡꯊꯥꯡ ꯑꯍꯨꯝ꯫</string>
     <string name="label_popups_allowed">ꯐꯣꯟ ꯑꯁꯤꯗ ꯄꯣꯞꯑꯞ ꯌꯥꯔꯦ꯫</string>
     <string name="label_allow_alerts_note">ꯁꯦꯜ ꯅꯠꯇ꯭ꯔꯒ OTP ꯂꯥꯛꯄꯗ MailAlert ꯅꯥ ꯄꯥꯎ ꯄꯤꯕ ꯌꯥꯕꯤꯌꯨ꯫</string>
     <string name="label_readonly_note">ꯄꯥꯕꯈꯛꯇꯒꯤ ꯑꯌꯥꯕ꯫ MailAlert ꯅꯥ ꯏꯃꯦꯜ ꯊꯥꯗꯦ, ꯍꯣꯡꯗꯣꯛꯇꯦ ꯅꯠꯇ꯭ꯔꯒ ꯃꯨꯠꯊꯠꯇꯦ꯫</string>
-    <string name="label_fast_local_active">ꯊꯨꯅꯥ Gmail ꯄꯥꯎ ꯍꯥꯡꯂꯦ (100% ꯂꯣꯀꯦꯜ, Firebase ꯌꯥꯎꯗꯅ)꯫</string>
+    <string name="label_fast_local_active">ꯅꯍꯥꯛꯀꯤ ꯐꯣꯟꯗ ꯊꯨꯅꯥ ꯄꯥꯎ ꯍꯥꯡꯂꯦ꯫</string>
     <string name="label_works_without_firebase">Firebase ꯌꯥꯎꯗꯅ ꯊꯕꯛ ꯇꯧꯏ! ꯊꯨꯅꯥ ꯄꯥꯎ ꯐꯪꯅꯕ Gmail ꯄꯥꯎ ꯍꯥꯡꯕꯤꯌꯨ ꯅꯠꯇ꯭ꯔꯒ ꯅꯁꯥꯒꯤ Firebase ꯀꯤ ꯍꯥꯞꯆꯤꯟꯕꯤꯌꯨ꯫</string>
     <string name="label_likely_subscriptions">ꯑꯣꯏꯊꯣꯛꯄ ꯌꯥꯕ ꯁꯕꯁ꯭ꯀ꯭ꯔꯤꯞꯁꯟ</string>
     <string name="label_monthly_budget">ꯊꯥꯒꯤ ꯕꯖꯦꯠ · ꯑꯦꯀꯥꯎꯟꯠ ꯄꯨꯝꯅꯃꯛ</string>
     <string name="label_six_months">ꯊꯥ ꯇꯔꯨꯛ · ꯁꯦꯜ ꯆꯪꯕ ꯑꯃꯁꯨꯡ ꯊꯣꯛꯄ</string>
     <string name="label_include_below_500">₹500 ꯒꯤ ꯃꯈꯥꯒꯤ ꯁꯦꯜ ꯌꯥꯎꯍꯟꯕꯤꯌꯨ</string>
-    <string name="label_unverified_notices">ꯆꯦꯛ ꯇꯧꯗ꯭ꯔꯤꯕ ꯏꯃꯦꯜ ꯄꯥꯎ</string>
+    <string name="label_unverified_notices">ꯃꯌꯦꯛ ꯁꯦꯡꯗꯕ ꯅꯠꯇ꯭ꯔꯒ ꯆꯦꯛ ꯇꯧꯗ꯭ꯔꯤꯕ ꯏꯃꯦꯜ</string>
     <string name="label_unusual_debit_warnings">ꯑꯆꯝꯕ ꯅꯠꯇꯕ ꯁꯦꯜ ꯊꯥꯗꯣꯛ ꯆꯦꯛꯁꯤꯟꯋꯥ</string>
     <string name="label_estimate_recurring">ꯆꯠꯅꯔꯤꯕ ꯁꯦꯜ ꯊꯥꯗꯣꯛ ꯄꯥꯅꯕ</string>
     <string name="label_bank_first_popup">ꯄꯣꯞꯑꯞꯇ ꯕꯦꯉ꯭ꯛ ꯃꯃꯤꯡ ꯍꯥꯟꯅ</string>
@@ -94,4 +94,7 @@
     <string name="label_cat_bills">ꯕꯤꯜ</string>
     <string name="label_cat_transfer">ꯇ꯭ꯔꯥꯟꯁꯐꯔ</string>
     <string name="label_cat_other">ꯑꯇꯣꯞꯄ</string>
+    <string name="label_advanced_troubleshooting">ꯑꯦꯗꯚꯥꯟꯁ ꯑꯃꯁꯨꯡ ꯑꯋꯥꯕ ꯀꯣꯛꯍꯟꯕ</string>
+    <string name="label_group_by_bank">ꯕꯦꯉ꯭ꯛꯀꯤ ꯃꯇꯨꯡ ꯏꯟꯅ ꯀꯥꯡꯂꯨꯞ ꯁꯦꯝꯕ</string>
+    <string name="label_chart_legend">ꯑꯁꯪꯕ = ꯐꯪꯈ꯭ꯔꯦ · ꯑꯉꯥꯡꯕ = ꯊꯥꯗꯣꯛꯈ꯭ꯔꯦ</string>
 </resources>

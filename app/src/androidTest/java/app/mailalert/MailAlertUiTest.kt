@@ -43,6 +43,9 @@ class MailAlertUiTest {
     @Test
     fun settingsShowsPublisherInfoAndOpensOptionalFirebaseDialog() {
         composeRule.onNodeWithTag("nav_3").performClick()
+        composeRule.onNodeWithTag("advanced_toggle")
+            .performScrollTo()
+            .performClick()
         composeRule.onNodeWithText("Set up my own free-tier Firebase key (optional)", substring = true)
             .performScrollTo()
             .performClick()

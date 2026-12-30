@@ -33,7 +33,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private val chartMonthFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
 
 @Composable
 fun Reports(activity: MainActivity, rows: List<Entry>, reminders: List<Reminder>) {
@@ -83,13 +86,14 @@ fun Reports(activity: MainActivity, rows: List<Entry>, reminders: List<Reminder>
 
         Panel {
             Heading("Six months · income and spending")
+            Note("Green = Received · Red = Spent")
             val months = (5 downTo 0).map { YearMonth.from(today).minusMonths(it.toLong()) }
             val stats = months.associateWith { month ->
                 totals(entries.filter { YearMonth.from(it.localDate()) == month })
             }
             val scale = stats.values.maxOf { maxOf(it.income, it.spent) }.coerceAtLeast(1)
             stats.forEach { (month, stat) ->
-                Note("$month    ${money(stat.income)} / ${money(stat.spent)}")
+                Note("${month.format(chartMonthFormat)}    ${money(stat.income)} / ${money(stat.spent)}")
                 LinearProgressIndicator(
                     progress = { stat.income.toFloat() / scale },
                     modifier = Modifier.fillMaxWidth()
@@ -191,10 +195,9 @@ private fun Bills(activity: MainActivity, list: List<Reminder>) {
 }
 
 @Composable
-fun Controls(activity: MainActivity, revision: Int) {
+fun MailboxesPanel(activity: MainActivity) {
     val prefs = activity.config
     var mailbox by remember { mutableStateOf("") }
-    var sender by remember { mutableStateOf("") }
     var confirmImport by remember { mutableStateOf(false) }
     val connectedBoxes = activity.mailboxes()
 
@@ -247,65 +250,67 @@ fun Controls(activity: MainActivity, revision: Int) {
                 }
             }
         }
-
-        HorizontalDivider()
-        Heading("Additional senders")
-        Note("Extra addresses receive review alerts only. They cannot create payments.")
-        val senders = prefs.getStringSet("senders", emptySet()).orEmpty()
-        senders.forEach { address ->
-            TextButton(onClick = { prefs.edit().putStringSet("senders", senders - address).apply() }) {
-                Text("Remove $address")
-            }
-        }
-        OutlinedTextField(
-            value = sender,
-            onValueChange = { sender = it.trim().lowercase() },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-            label = { Text("Exact address") },
-            modifier = Modifier.fillMaxWidth()
-        )
-        Button(
-            enabled = sender.matches(Regex("[a-z0-9._+-]+@[a-z0-9.-]+[.][a-z]{2,}")) && senders.size < 10,
-            onClick = {
-                prefs.edit().putStringSet("senders", senders + sender).apply()
-                sender = ""
-            }
-        ) {
-            Text("Add sender")
-        }
     }
-
-    Panel {
-        Heading("Storage and delivery")
-        Note("History retention in days. Older transactions are removed during sync.")
-        Chips(listOf("30", "90", "180", "365"), prefs.getInt("keep", 180).toString()) { value ->
-            activity.verify {
-                prefs.edit().putInt("keep", value.toInt()).apply()
-                if (prefs.contains("email")) activity.schedule()
-            }
-        }
-        Note("Waiting for delivery · ${prefs.getInt("waiting", 0)}")
-        if (prefs.contains("deliveryDelay")) {
-            Note("Last alert posted ${prefs.getLong("deliveryDelay", 0) / 1000} s after Gmail receipt. This measures posting, not screen display.")
-        }
-        Note("Unexpected app exits recorded locally · ${prefs.getInt("crashes", 0)}")
-        val diagCodes = listOfNotNull(
-            prefs.getString("lastErrorCode", null)?.let { "sync=$it" },
-            prefs.getString("watchErrorCode", null)?.let { "push=$it" },
-            prefs.getString("merchantErrorCode", null)?.let { "merchant=$it" }
-        )
-        if (diagCodes.isNotEmpty()) {
-            Note("Last local status code · ${diagCodes.joinToString(", ")}")
-        }
-        Note("MailAlert reads matching Gmail messages on this phone. Optional push sends mailbox metadata and a device token to the relay. Check the bank app before releasing goods. You can revoke Google access in Google Account connections.")
-    }
-
-    SpeakerPanel(activity, revision)
 }
 
 @Composable
-private fun SpeakerPanel(activity: MainActivity, revision: Int) {
+fun AdvancedControls(activity: MainActivity) {
+    val prefs = activity.config
+    var sender by remember { mutableStateOf("") }
+
+    Heading("Additional senders")
+    Note("Extra email addresses receive review alerts only. They cannot create payments.")
+    val senders = prefs.getStringSet("senders", emptySet()).orEmpty()
+    senders.forEach { address ->
+        TextButton(onClick = { prefs.edit().putStringSet("senders", senders - address).apply() }) {
+            Text("Remove $address")
+        }
+    }
+    OutlinedTextField(
+        value = sender,
+        onValueChange = { sender = it.trim().lowercase() },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+        label = { Text("Exact email address") },
+        modifier = Modifier.fillMaxWidth()
+    )
+    Button(
+        enabled = sender.matches(Regex("[a-z0-9._+-]+@[a-z0-9.-]+[.][a-z]{2,}")) && senders.size < 10,
+        onClick = {
+            prefs.edit().putStringSet("senders", senders + sender).apply()
+            sender = ""
+        }
+    ) {
+        Text("Add sender")
+    }
+
+    HorizontalDivider()
+    Heading("Storage and delivery")
+    Note("How many days to keep history on this phone. Older items are cleared automatically.")
+    Chips(listOf("30", "90", "180", "365"), prefs.getInt("keep", 180).toString()) { value ->
+        activity.verify {
+            prefs.edit().putInt("keep", value.toInt()).apply()
+            if (prefs.contains("email")) activity.schedule()
+        }
+    }
+    Note("Waiting for delivery · ${prefs.getInt("waiting", 0)}")
+    if (prefs.contains("deliveryDelay")) {
+        Note("Last alert posted ${prefs.getLong("deliveryDelay", 0) / 1000} s after Gmail receipt.")
+    }
+    Note("Unexpected app exits recorded locally · ${prefs.getInt("crashes", 0)}")
+    val diagCodes = listOfNotNull(
+        prefs.getString("lastErrorCode", null)?.let { "sync=$it" },
+        prefs.getString("watchErrorCode", null)?.let { "push=$it" },
+        prefs.getString("merchantErrorCode", null)?.let { "merchant=$it" }
+    )
+    if (diagCodes.isNotEmpty()) {
+        Note("Last local status code · ${diagCodes.joinToString(", ")}")
+    }
+    Note("MailAlert reads matching Gmail messages on this phone. Check your bank app before releasing goods. You can revoke Google access anytime in Google Account connections.")
+}
+
+@Composable
+fun SpeakerPanel(activity: MainActivity, revision: Int) {
     val prefs = activity.config
     val speakerOn = prefs.getBoolean("speaker", false)
     Panel {

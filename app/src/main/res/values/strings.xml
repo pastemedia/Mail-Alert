@@ -67,17 +67,17 @@
     <string name="label_no_matching_txns">No matching transactions.</string>
     <string name="label_swipe_hint">Swipe to archive or restore. Tap to edit.</string>
     <string name="label_fictional_note">Fictional alerts stay out of your history.</string>
-    <string name="label_setup_intro">No technical setup or Firebase account is required. You can use MailAlert 100% locally for free, or plug in your own free-tier Firebase key anytime.</string>
+    <string name="label_setup_intro">Three quick steps to start getting bank and OTP popups directly on your phone.</string>
     <string name="label_popups_allowed">Popups are allowed on this phone.</string>
     <string name="label_allow_alerts_note">Let MailAlert alert you when a payment or OTP arrives.</string>
     <string name="label_readonly_note">Read-only access on your phone. MailAlert never sends, edits, or deletes email.</string>
-    <string name="label_fast_local_active">Fast Gmail wake-up is active (100% local, no Firebase needed).</string>
+    <string name="label_fast_local_active">Fast alerts are active on your phone.</string>
     <string name="label_works_without_firebase">Works without Firebase! Turn on Gmail wake-up for faster local alerts, or optionally add your own free-tier Firebase key.</string>
     <string name="label_likely_subscriptions">Likely subscriptions</string>
     <string name="label_monthly_budget">Monthly budget · all accounts</string>
     <string name="label_six_months">Six months · income and spending</string>
     <string name="label_include_below_500">Include amounts below ₹500</string>
-    <string name="label_unverified_notices">Unverified email notices</string>
+    <string name="label_unverified_notices">Unclear or unverified emails</string>
     <string name="label_unusual_debit_warnings">Unusual debit warnings</string>
     <string name="label_estimate_recurring">Estimate recurring payments</string>
     <string name="label_bank_first_popup">Bank first in popup</string>
@@ -94,4 +94,7 @@
     <string name="label_cat_bills">Bills</string>
     <string name="label_cat_transfer">Transfer</string>
     <string name="label_cat_other">Other</string>
+    <string name="label_advanced_troubleshooting">Advanced &amp; Troubleshooting</string>
+    <string name="label_group_by_bank">Group by bank</string>
+    <string name="label_chart_legend">Green = Received · Red = Spent</string>
 </resources>

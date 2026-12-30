@@ -73,17 +73,17 @@ internal val labelResources = mapOf(
     "No matching transactions." to R.string.label_no_matching_txns,
     "Swipe to archive or restore. Tap to edit." to R.string.label_swipe_hint,
     "Fictional alerts stay out of your history." to R.string.label_fictional_note,
-    "No technical setup or Firebase account is required. You can use MailAlert 100% locally for free, or plug in your own free-tier Firebase key anytime." to R.string.label_setup_intro,
+    "Three quick steps to start getting bank and OTP popups directly on your phone." to R.string.label_setup_intro,
     "Popups are allowed on this phone." to R.string.label_popups_allowed,
     "Let MailAlert alert you when a payment or OTP arrives." to R.string.label_allow_alerts_note,
     "Read-only access on your phone. MailAlert never sends, edits, or deletes email." to R.string.label_readonly_note,
-    "Fast Gmail wake-up is active (100% local, no Firebase needed)." to R.string.label_fast_local_active,
+    "Fast alerts are active on your phone." to R.string.label_fast_local_active,
     "Works without Firebase! Turn on Gmail wake-up for faster local alerts, or optionally add your own free-tier Firebase key." to R.string.label_works_without_firebase,
     "Likely subscriptions" to R.string.label_likely_subscriptions,
     "Monthly budget · all accounts" to R.string.label_monthly_budget,
     "Six months · income and spending" to R.string.label_six_months,
     "Include amounts below ₹500" to R.string.label_include_below_500,
-    "Unverified email notices" to R.string.label_unverified_notices,
+    "Unclear or unverified emails" to R.string.label_unverified_notices,
     "Unusual debit warnings" to R.string.label_unusual_debit_warnings,
     "Estimate recurring payments" to R.string.label_estimate_recurring,
     "Bank first in popup" to R.string.label_bank_first_popup,
@@ -99,7 +99,10 @@ internal val labelResources = mapOf(
     "Shopping" to R.string.label_cat_shopping,
     "Bills" to R.string.label_cat_bills,
     "Transfer" to R.string.label_cat_transfer,
-    "Other" to R.string.label_cat_other
+    "Other" to R.string.label_cat_other,
+    "Advanced & Troubleshooting" to R.string.label_advanced_troubleshooting,
+    "Group by bank" to R.string.label_group_by_bank,
+    "Green = Received · Red = Spent" to R.string.label_chart_legend
 )
 
 /**

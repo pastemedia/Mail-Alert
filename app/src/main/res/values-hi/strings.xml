@@ -67,17 +67,17 @@
     <string name="label_no_matching_txns">कोई मेल खाता लेनदेन नहीं मिला।</string>
     <string name="label_swipe_hint">संग्रहीत या वापस लाने के लिए स्वाइप करें। संपादित करने के लिए टैप करें।</string>
     <string name="label_fictional_note">नमूना अलर्ट आपके इतिहास में नहीं जुड़ते।</string>
-    <string name="label_setup_intro">किसी तकनीकी सेटअप या Firebase खाते की ज़रूरत नहीं है। आप MailAlert को 100% लोकल मुफ़्त इस्तेमाल कर सकते हैं, या कभी भी अपनी फ़्री-टियर Firebase कुंजी जोड़ सकते हैं।</string>
+    <string name="label_setup_intro">अपने फ़ोन पर सीधे बैंक और OTP पॉपअप पाने के लिए तीन आसान चरण।</string>
     <string name="label_popups_allowed">इस फ़ोन पर पॉपअप की अनुमति है।</string>
     <string name="label_allow_alerts_note">भुगतान या OTP आने पर MailAlert को आपको सूचित करने दें।</string>
     <string name="label_readonly_note">केवल पढ़ने की अनुमति। MailAlert कभी ईमेल भेजता, बदलता या हटाता नहीं है।</string>
-    <string name="label_fast_local_active">तेज़ Gmail अलर्ट चालू है (100% लोकल, बिना Firebase)।</string>
+    <string name="label_fast_local_active">आपके फ़ोन पर तेज़ अलर्ट चालू हैं।</string>
     <string name="label_works_without_firebase">बिना Firebase के काम करता है! तेज़ लोकल अलर्ट के लिए Gmail नोटिफ़िकेशन चालू करें, या वैकल्पिक रूप से अपनी फ़्री-टियर Firebase कुंजी जोड़ें।</string>
     <string name="label_likely_subscriptions">संभावित सब्सक्रिप्शन</string>
     <string name="label_monthly_budget">मासिक बजट · सभी खाते</string>
     <string name="label_six_months">छह महीने · आय और खर्च</string>
     <string name="label_include_below_500">₹500 से कम राशि शामिल करें</string>
-    <string name="label_unverified_notices">असत्यापित ईमेल सूचनाएँ</string>
+    <string name="label_unverified_notices">अस्पष्ट या असत्यापित ईमेल</string>
     <string name="label_unusual_debit_warnings">असामान्य खर्च चेतावनी</string>
     <string name="label_estimate_recurring">नियमित भुगतानों का अनुमान लगाएँ</string>
     <string name="label_bank_first_popup">पॉपअप में बैंक का नाम पहले</string>
@@ -94,4 +94,7 @@
     <string name="label_cat_bills">बिल</string>
     <string name="label_cat_transfer">ट्रांसफ़र</string>
     <string name="label_cat_other">अन्य</string>
+    <string name="label_advanced_troubleshooting">एडवांस्ड और समस्या निवारण</string>
+    <string name="label_group_by_bank">बैंक के अनुसार समूहित करें</string>
+    <string name="label_chart_legend">हरा = प्राप्त · लाल = खर्च</string>
 </resources>

@@ -158,7 +158,7 @@ class MainActivity : FragmentActivity() {
                 }
             }
             .addOnFailureListener {
-                message = "Sign-in failed. Check Google Play services and OAuth registration."
+                message = "Google sign-in did not finish. Please try again or check your internet connection."
             }
     }
 
@@ -184,9 +184,9 @@ class MainActivity : FragmentActivity() {
                 schedule(periodic = true)
                 reports(enabled = true)
                 schedule(expedited = true)
-                message = "Connected. Watching new emails."
+                message = "Connected. Watching for new bank and OTP emails."
             } catch (_: Exception) {
-                message = "Cannot read the Gmail profile. Check API access."
+                message = "Could not connect to Gmail right now. Please try again in a moment."
             }
         }
     }
@@ -194,15 +194,15 @@ class MainActivity : FragmentActivity() {
     fun enablePush() {
         val email = config.getString("email", null)
         if (email == null || !Push.isReady(this)) {
-            message = "Add your Firebase keys in Easy Setup first, or use MailAlert without Firebase."
+            message = "Add your Firebase keys in Settings → Advanced first, or keep using MailAlert without Firebase."
             return
         }
-        message = "Confirming Google identity for push delivery…"
+        message = "Confirming your Google account…"
         lifecycleScope.launch {
             val idToken = try {
                 Push.requestIdentityToken(this@MainActivity, email)
             } catch (_: Exception) {
-                message = "Push sign-in was cancelled or did not match your connected account."
+                message = "Google sign-in was cancelled or did not match your connected account."
                 return@launch
             }
             try {
@@ -216,15 +216,15 @@ class MainActivity : FragmentActivity() {
                     .remove("watchErrorCode")
                     .apply()
                 Push.renew(this@MainActivity)
-                message = "Push registered. Activating Gmail watch…"
+                message = "Cloud push connected. Fast alerts are turning on…"
             } catch (err: RelayHttpException) {
                 message = when (err.statusCode) {
-                    404 -> "Your Firebase key is valid, but the optional push relay is not deployed at this URL yet. See SETUP.md or use local mode."
-                    401, 403 -> "Push relay rejected authentication (HTTP ${err.statusCode}). Check your Web Client ID."
-                    else -> "Push relay returned HTTP ${err.statusCode}. Check your Relay URL or try again."
+                    404 -> "Your Firebase key is saved, but the optional push relay is not deployed at this URL yet. See SETUP.md or use local mode."
+                    401, 403 -> "Your Firebase setup did not match this account (code ${err.statusCode}). Check your Web Client ID."
+                    else -> "Could not complete cloud push setup (code ${err.statusCode}). Check your Relay URL or try again."
                 }
             } catch (_: Exception) {
-                message = "Could not reach the push relay. Check your internet connection or Relay URL."
+                message = "Could not reach your cloud push URL. Check your internet connection or Relay URL."
             }
         }
     }
