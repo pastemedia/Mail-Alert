@@ -6,25 +6,25 @@
 
 | Area | Change | Evidence still needed |
 |---|---|---|
-| False payments | Match amount to completion wording across all ten bank templates. Strip HTML `<head>`/`<style>`/`<script>`, footers and URLs before stop-word checks. Validate RFC 5322 `From` and DMARC organizational-domain alignment. Keep refunds separate and exclude Legacy/Ignored entries from totals and recurring detection. | Representative, redacted subject and body pairs from each bank, including forwarded mail, changed formats and multiple currencies |
-| Lost notification | Retain an encrypted pointer and retry while eligible. Cap Gmail pagination per sync with 429/5xx retry handling. Use expedited work where available, Gmail triggers, a delayed reconciliation and periodic sync. | On-device permission, channel, idle, offline and power-management tests. NotificationManager accepting a post does not prove display. |
-| Security & lifecycle | Authenticated off-main-thread erase, ViewModel + reactive Room Flows with v3 SQLite indexes, rotation-safe unlock and export, AndroidX Credential Manager + audience-scoped background ID tokens, hardened Keystore recovery, distinct relay HTTP status codes | Independent security assessment, real hardware testing, processor contracts and Google restricted-scope review |
-| Account management | Multiple mailboxes on one device, one shared encrypted ledger, primary-only cloud push, 30-day import, bank filters, review-only senders | Multi-account authorisation testing. Active account switching is dependent on Google Play services. |
-| Merchant | Optional single-owner Razorpay capture lookup with explicit `400`/`401`/`403`/`405`/`409`/`502`/`503`/`504` responses. No announcement for a missing match. | Authorised provider integration, payout reconciliation and real-world reversal and refund testing |
-| Languages & UI | English, Hindi, Bengali and Manipuri Android `strings.xml` resources, notification phrases, swipe-to-archive Undo snackbar, system night mode | Finish untranslated explanatory copy, native-speaker review, large text, TalkBack and visual device tests |
-| Diagnostics & CI | Local crash count, sync state, blocked count, redacted error codes and last posting delay; GitHub Actions CI + Android instrumented vault/migration tests | Fleet-level crash and delivery monitoring with consent, redaction and a retention policy. No remote telemetry deployed. |
+| False payments | Match amount to completion wording across all ten bank templates (`BankCorpusTest`), including VPA/`Info: UPI` extraction and credit-card spend patterns. Strip HTML `<head>`/`<style>`/`<script>`, HTML-only plain-text stubs, footers and URLs before stop-word checks. Exclude credit limits, demote foreign-currency and forwarded/replied threads to `Review`. Validate RFC 5322 `From` and DMARC organizational-domain alignment. | Representative, redacted subject and body pairs from each bank in production mail |
+| Lost notification | Retain an encrypted pointer and retry while eligible. Cap Gmail pagination per sync with 429/5xx retry handling. Use expedited work where available, Gmail triggers, live sync progress bar, delayed reconciliation and periodic sync. | On-device permission, channel, idle, offline and power-management tests. NotificationManager accepting a post does not prove display. |
+| Security & lifecycle | Authenticated off-main-thread erase, `MailViewModel` + reactive Room Flows with v3 SQLite indexes, rotation-safe unlock and export, AndroidX Credential Manager (`NoCredentialException` fallback) + audience-scoped background ID tokens, R8 minification & resource shrinking (`proguard-rules.pro`), hardened Keystore recovery, strict relay security headers & HTTP status codes | Independent security assessment, real hardware testing, processor contracts and Google restricted-scope review |
+| Account management | Multiple mailboxes on one device, one shared encrypted ledger, primary-only cloud push, 100% optional runtime BYO free-tier Firebase (`google-services.json` 1-tap import), 30-day import, bank filters, review-only senders | Multi-account authorisation testing. Active account switching is dependent on Google Play services. |
+| Merchant | Optional single-owner Razorpay capture lookup with `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, and explicit `400`/`401`/`403`/`405`/`409`/`502`/`503`/`504` responses. No announcement for a missing match. | Authorised provider integration, payout reconciliation and real-world reversal and refund testing |
+| Languages & UI | 95-key English, Hindi, Bengali and Manipuri Android `strings.xml` parity (`LocalizationTest`), Play AAB `enableSplit = false`, bank monogram badges, quick category chips, TalkBack semantics, Speaker mute/DND diagnostics, swipe-to-archive Undo snackbar, Easy Setup wizard | Native-speaker translation review, large text, TalkBack and visual multi-OEM device tests |
+| Diagnostics, CI & Web | Local crash count, sync state, blocked count, redacted error codes, Privacy posture checklist; GitHub Actions CI covering R8 release + Compose UI & vault instrumented tests; publish-ready `docs/` HTML policy pages for `omegaoffsetprinters.in` | Fleet-level crash and delivery monitoring with consent, redaction and a retention policy. No remote telemetry deployed. |
 
 ## Reproduce local checks
 
 Use JDK 17, Android API 35 and Build Tools 35.0.0, Node 22 and Python 3.
 
-    ./gradlew testDebugUnitTest lintDebug assembleDebug assembleInternal compileDebugAndroidTestKotlin
+    ./gradlew testDebugUnitTest lintDebug assembleDebug assembleInternal assembleRelease compileDebugAndroidTestKotlin
     python3 checks/migration.py
     python3 -m unittest discover -s checks -p "test_*.py" -v
     npm ci --prefix relay
     npm test --prefix relay
 
-The migration check compares v1 -> v2 -> v3 SQLite table and index definitions with generated Room definitions; on-device SQLCipher/Keystore and Room migration tests live in `app/src/androidTest/`. Unit tests use synthetic amounts, ten-bank templates, HTML/DMARC edge cases and mocked cloud endpoints. The sender-domain list does not imply certification by any bank.
+The migration check compares v1 -> v2 -> v3 SQLite table and index definitions with generated Room definitions; on-device SQLCipher/Keystore, Room migration, and Compose UI tests live in `app/src/androidTest/`. Unit tests cover 49 JVM assertions across ten-bank templates, foreign-currency/forwarded/HTML-stub edge cases, 4-language parity, speaker diagnostics, OOXML export safety, runtime Firebase config, and mocked cloud endpoints. The sender-domain list does not imply certification by any bank.
 
 ## Required before release
 

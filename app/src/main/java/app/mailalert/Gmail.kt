@@ -54,6 +54,7 @@ class Gmail(private val token: String) {
             conn.connectTimeout = 12_000
             conn.readTimeout = 18_000
             conn.setRequestProperty("Authorization", "Bearer $token")
+            conn.setRequestProperty("User-Agent", "MailAlert/${BuildConfig.VERSION_NAME}")
             if (body != null) {
                 conn.requestMethod = "POST"
                 conn.doOutput = true
@@ -107,23 +108,18 @@ class Gmail(private val token: String) {
         return result
     }
 
-    private fun extractBody(part: JSONObject, mimeType: String): String {
+    private fun extractRawPart(part: JSONObject, mimeType: String): String {
         if (part.optString("filename").isNotEmpty()) return ""
         if (part.optString("mimeType").equals(mimeType, ignoreCase = true)) {
             val encoded = part.optJSONObject("body")?.optString("data").orEmpty()
             if (encoded.isEmpty()) return ""
-            val decoded = runCatching {
+            return runCatching {
                 String(Base64.decode(encoded, Base64.URL_SAFE), Charsets.UTF_8)
             }.getOrDefault("")
-            return if (mimeType.equals("text/html", ignoreCase = true)) {
-                MailExtractor.stripHtml(decoded)
-            } else {
-                decoded
-            }
         }
         val parts = part.optJSONArray("parts") ?: return ""
         return (0 until parts.length())
-            .joinToString(" ") { extractBody(parts.getJSONObject(it), mimeType) }
+            .joinToString(" ") { extractRawPart(parts.getJSONObject(it), mimeType) }
             .trim()
     }
 
@@ -143,9 +139,20 @@ class Gmail(private val token: String) {
         val host = fromAddress?.substringAfter('@')?.lowercase().orEmpty()
         val valid = fromAddress != null && MailExtractor.isAuthenticatedSender(headerList, host)
 
-        val content = extractBody(payload, "text/plain").ifBlank { extractBody(payload, "text/html") }
-        val text = "${firstHeader("Subject")} $content"
-        val parsed = Parser.parse(host, valid, text)
+        val subject = firstHeader("Subject")
+        val content = MailExtractor.selectBestBody(
+            extractRawPart(payload, "text/plain"),
+            extractRawPart(payload, "text/html")
+        )
+        val parsed = if (MailExtractor.isForwardedOrReply(subject, content)) {
+            if (valid && banks.values.any { d -> d.split(" ").any { host == it || host.endsWith(".$it") } }) {
+                Alert("Email", Kind.Review)
+            } else {
+                null
+            }
+        } else {
+            Parser.parse(host, valid, "$subject $content")
+        }
 
         // A user-added sender can request review, never give itself bank privileges.
         val alert = parsed ?: if (valid && fromAddress.lowercase() in extra) Alert("Email", Kind.Review) else null

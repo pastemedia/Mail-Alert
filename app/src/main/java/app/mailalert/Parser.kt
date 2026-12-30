@@ -45,9 +45,18 @@ object Parser {
     private val whitespace = Regex("""[\s\u00a0]+""")
     private val urlPattern = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
     private val cash = Regex("""(?i)(?:₹|INR|Rs\.?)\s*([\d,]+(?:\.\d{1,2})?)(?!\d|[.,]\d)""")
+    private val foreignCurrency = Regex(
+        """(?i)(?:\b(?:USD|EUR|GBP|AED|SGD|AUD|CAD|JPY|CHF|THB|MYR)\s*[\d,]+(?:\.\d{1,2})?|(?:US\$|\$|€|£)\s*[\d,]+(?:\.\d{1,2})?)"""
+    )
     private val validAmountFormat =
         Regex("""(?:\d{1,12}|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d{1,2})?""")
-    private val bal = Regex("""(?i)\b(?:avl|avail(?:able)?|closing|ledger|a/c)?\.?\s*bal(?:ance)?\b""")
+
+    // Split off trailing balance or credit-limit disclosures so they are never mistaken for transaction amounts.
+    private val trailingSummary = Regex(
+        """(?i)\b(?:avl|avail(?:able)?|closing|ledger|a/c|total|credit|outstanding)?\.?\s*(?:bal(?:ance)?|credit\s+limit|limit)\b"""
+    )
+    private val balOnly = Regex("""(?i)\b(?:avl|avail(?:able)?|closing|ledger|a/c)?\.?\s*bal(?:ance)?\b""")
+
     private val otp = Regex("""(?i)\b(?:OTP|one[ -]time (?:password|passcode|code)|verification code|login code)\b""")
     private val afterCode = Regex("""(?i)^(?:\s+(?:for (?:your )?(?:login|transaction)|is|code))?[\s:=-]*(\d{4,8})\b""")
     private val beforeCode = Regex("""(?i)\b(\d{4,8})\s+(?:is )?(?:your |the )?$""")
@@ -92,9 +101,12 @@ object Parser {
         Regex("""(?i)^[\s:=-]*(?:(?:has been|was|is|successfully|has|been|amount|got)\s+){0,3}$""")
 
     private val account =
-        Regex("""(?i)(?:a/c|acct|account|card)(?:\s*(?:no\.?|number|ending(?: in| with)?|[x*:#.-]))*\s*\d*(\d{4})\b""")
-    private val reference =
-        Regex("""(?i)\b(?:ref(?:erence)?|rrn|txn id|utr)\s*(?:no\.?|number|id)?[\s:#.-]*([A-Z0-9]{6,32})\b""")
+        Regex("""(?i)\b(?:a/c|ac|acct|account|card)(?:\s*(?:no\.?|number|ending(?:\s+in|\s+with)?|[x*:#.-]))*\s*[x*]*\d*(\d{4})\b""")
+    private val reference = Regex(
+        """(?i)\b(?:(?:upi\s+)?(?:txn|transaction)?\s*ref(?:erence)?|refno|rrn|txn\s*id|utr)(?:\s*(?:no\.?|number|id))?(?:\s+is)?[\s:#.-]*([A-Z0-9]{6,32})\b"""
+    )
+    private val upiInfoPattern =
+        Regex("""(?i)\binfo\s*[:-]?\s*upi/(?:p2[ma]/)?([A-Z0-9]{6,32})/([a-z][a-z0-9 .&@_-]{1,45}?)(?=[.,;\n]|$)""")
     private val railPattern = Regex("""(?i)\b(UPI|IMPS|NEFT|RTGS|ATM|card|POS)\b""")
     private val reversalPattern = Regex("""(?i)\b(?:refund(?:ed)?|reversal|reversed)\b""")
     private val nonFinancialReceived = Regex(
@@ -103,6 +115,7 @@ object Parser {
     private val razorpayPaymentId = Regex("""\bpay_[A-Za-z0-9]{10,30}\b""")
 
     private val amt = """(?:inr|rs\.?|₹)\s*[\d,]+(?:\.\d{1,2})?"""
+    private val acWord = """(?:a/c|ac|acct|account|card)"""
 
     private fun near(verb: MatchResult, value: MatchResult, text: String): Boolean {
         if (verb.range.last < value.range.first) {
@@ -115,34 +128,39 @@ object Parser {
         "ICICI" -> when {
             Regex("""(?i)online .{0,50}is successful towards .{1,80}from your""").containsMatchIn(head) -> Kind.Debit
             Regex("""(?i)cash deposit of .{1,35}has been done in your account""").containsMatchIn(head) -> Kind.Credit
-            Regex("""(?i)(?:icici bank )?(?:a/c|acct|account|card) [x*\d]+ (?:is|has been) debited (?:for|with|by) $amt""").containsMatchIn(head) -> Kind.Debit
-            Regex("""(?i)(?:icici bank )?(?:a/c|acct|account) [x*\d]+ (?:is|has been) credited (?:for|with|by) $amt""").containsMatchIn(head) -> Kind.Credit
+            Regex("""(?i)credit card [x*\d]+ has been used for a transaction of $amt""").containsMatchIn(head) -> Kind.Debit
+            Regex("""(?i)(?:icici bank )?$acWord [x*\d]+ (?:is|has been) debited (?:for|with|by) $amt""").containsMatchIn(head) -> Kind.Debit
+            Regex("""(?i)(?:icici bank )?$acWord [x*\d]+ (?:is|has been) credited (?:for|with|by) $amt""").containsMatchIn(head) -> Kind.Credit
             else -> null
         }
         "SBI" -> when {
-            Regex("""(?i)\b(?:a/c|acct|account) [x*\d]+ debited on [\d/-]+ by (?:inr|rs\.?|₹)""").containsMatchIn(head) -> Kind.Debit
-            Regex("""(?i)\b(?:a/c|acct|account) [x*\d]+ credited (?:on [\d/-]+ )?by (?:inr|rs\.?|₹)""").containsMatchIn(head) -> Kind.Credit
+            Regex("""(?i)\b$acWord [x*\d]+ debited on [\d/-]+ by (?:inr|rs\.?|₹)""").containsMatchIn(head) -> Kind.Debit
+            Regex("""(?i)\b$acWord [x*\d]+ credited (?:on [\d/-]+ )?by (?:inr|rs\.?|₹)""").containsMatchIn(head) -> Kind.Credit
+            Regex("""(?i)\b$acWord [x*\d]+ has a debit(?: by [a-z]+)? of $amt""").containsMatchIn(head) -> Kind.Debit
+            Regex("""(?i)\b$acWord [x*\d]+ has a credit(?: by [a-z]+)? of $amt""").containsMatchIn(head) -> Kind.Credit
             else -> null
         }
         "HDFC" -> when {
             Regex("""(?i)\bspent on (?:your )?hdfc bank card [x*\d]+ (?:for|amount) (?:rs\.?|inr|₹)""").containsMatchIn(head) -> Kind.Debit
-            Regex("""(?i)\b$amt\s+has been debited from (?:your )?(?:hdfc bank )?(?:a/c|acct|account)""").containsMatchIn(head) -> Kind.Debit
-            Regex("""(?i)\b$amt\s+has been credited to (?:your )?(?:hdfc bank )?(?:a/c|acct|account)""").containsMatchIn(head) -> Kind.Credit
+            Regex("""(?i)\bthank you for using (?:your )?hdfc bank (?:credit |debit )?card .{0,30}for $amt""").containsMatchIn(head) -> Kind.Debit
+            Regex("""(?i)\b$amt\s+(?:is |has been )?(?:successfully )?debited from (?:your )?(?:hdfc bank )?$acWord""").containsMatchIn(head) -> Kind.Debit
+            Regex("""(?i)\b$amt\s+(?:is |has been )?(?:successfully )?credited to (?:your )?(?:hdfc bank )?$acWord""").containsMatchIn(head) -> Kind.Credit
             else -> null
         }
         "Axis" -> when {
             Regex("""(?i)\bamount debited\s*[:=-]?\s*(?:inr|rs\.?|₹)""").containsMatchIn(head) -> Kind.Debit
             Regex("""(?i)\bamount credited\s*[:=-]?\s*(?:inr|rs\.?|₹)""").containsMatchIn(head) -> Kind.Credit
+            Regex("""(?i)\bthank you for using (?:your )?axis bank (?:credit |debit )?card .{0,30}for $amt""").containsMatchIn(head) -> Kind.Debit
             else -> null
         }
         "PNB" -> when {
-            Regex("""(?i)\b(?:a/c|acct|account) [x*\d]+ (?:is|has been) debited (?:with|by|for) (?:inr|rs\.?|₹)""").containsMatchIn(head) -> Kind.Debit
-            Regex("""(?i)\b(?:a/c|acct|account) [x*\d]+ (?:is|has been) credited (?:with|by|for) (?:inr|rs\.?|₹)""").containsMatchIn(head) -> Kind.Credit
+            Regex("""(?i)\b$acWord [x*\d]+ (?:is|has been) debited (?:with|by|for) (?:inr|rs\.?|₹)""").containsMatchIn(head) -> Kind.Debit
+            Regex("""(?i)\b$acWord [x*\d]+ (?:is|has been) credited (?:with|by|for) (?:inr|rs\.?|₹)""").containsMatchIn(head) -> Kind.Credit
             else -> null
         }
         "Bank of Baroda" -> when {
-            Regex("""(?i)\b$amt\s+(?:is |has been )?debited from (?:your )?(?:bob )?(?:a/c|acct|account)""").containsMatchIn(head) -> Kind.Debit
-            Regex("""(?i)\b$amt\s+(?:is |has been )?credited to (?:your )?(?:bob )?(?:a/c|acct|account)""").containsMatchIn(head) -> Kind.Credit
+            Regex("""(?i)\b$amt\s+(?:is |has been )?debited from (?:your )?(?:bob )?$acWord""").containsMatchIn(head) -> Kind.Debit
+            Regex("""(?i)\b$amt\s+(?:is |has been )?credited to (?:your )?(?:bob )?$acWord""").containsMatchIn(head) -> Kind.Credit
             else -> null
         }
         "Canara" -> when {
@@ -151,18 +169,20 @@ object Parser {
             else -> null
         }
         "Union Bank" -> when {
-            Regex("""(?i)\b(?:a/c|acct|account) [x*\d]+ (?:is|has been) debited (?:for|with|by) (?:inr|rs\.?|₹)""").containsMatchIn(head) -> Kind.Debit
-            Regex("""(?i)\b(?:a/c|acct|account) [x*\d]+ (?:is|has been) credited (?:for|with|by) (?:inr|rs\.?|₹)""").containsMatchIn(head) -> Kind.Credit
+            Regex("""(?i)\b$acWord [x*\d]+ (?:is|has been) debited (?:for|with|by) (?:inr|rs\.?|₹)""").containsMatchIn(head) -> Kind.Debit
+            Regex("""(?i)\b$acWord [x*\d]+ (?:is|has been) credited (?:for|with|by) (?:inr|rs\.?|₹)""").containsMatchIn(head) -> Kind.Credit
             else -> null
         }
         "Kotak" -> when {
+            Regex("""(?i)\bsent $amt\s+from (?:your )?kotak""").containsMatchIn(head) -> Kind.Debit
+            Regex("""(?i)\breceived $amt\s+in (?:your )?kotak""").containsMatchIn(head) -> Kind.Credit
             Regex("""(?i)\b$amt\s+(?:is|has been) debited from (?:your )?kotak""").containsMatchIn(head) -> Kind.Debit
             Regex("""(?i)\b$amt\s+(?:is|has been) credited to (?:your )?kotak""").containsMatchIn(head) -> Kind.Credit
             else -> null
         }
         "Federal" -> when {
-            Regex("""(?i)\b$amt\s+(?:is |has been )?debited from (?:your )?(?:federal bank )?(?:a/c|acct|account)""").containsMatchIn(head) -> Kind.Debit
-            Regex("""(?i)\b$amt\s+(?:is |has been )?credited to (?:your )?(?:federal bank )?(?:a/c|acct|account)""").containsMatchIn(head) -> Kind.Credit
+            Regex("""(?i)\b$amt\s+(?:is |has been )?debited from (?:your )?(?:federal bank )?$acWord""").containsMatchIn(head) -> Kind.Debit
+            Regex("""(?i)\b$amt\s+(?:is |has been )?credited to (?:your )?(?:federal bank )?$acWord""").containsMatchIn(head) -> Kind.Credit
             else -> null
         }
         else -> null
@@ -176,6 +196,19 @@ object Parser {
             ?.takeIf { it.signum() >= 0 && it.precision() <= 16 }
             ?.toLong()
 
+    private fun extractParty(isDebit: Boolean, head: String, upiInfo: MatchResult?): String {
+        val partyPattern = if (isDebit) {
+            """(?:paid to|trf to|to vpa|to|at|towards)"""
+        } else {
+            """(?:from vpa|by vpa|from|by)"""
+        }
+        val direct = Regex(
+            """(?i)\b$partyPattern\s+([a-z][a-z0-9 .&@_-]{1,45}?)(?=\s+(?:on|via|from|ref|using|through|avl|upi|at|your|the)\b|[.,;]|$)"""
+        ).find(head)?.groupValues?.get(1)?.trim().orEmpty()
+        if (direct.isNotEmpty()) return direct
+        return upiInfo?.groupValues?.get(2)?.trim().orEmpty()
+    }
+
     fun parse(domain: String, authenticated: Boolean, text: String): Alert? {
         val host = domain.lowercase()
         val bank = banks.entries.firstOrNull { (_, domains) ->
@@ -184,6 +217,11 @@ object Parser {
 
         val normalized = text.take(12_000).replace(whitespace, " ")
         val review = Alert("Email", Kind.Review)
+
+        // Never treat forwarded or replied threads as live banking transactions or OTPs.
+        if (MailExtractor.isForwardedOrReply(normalized, normalized)) {
+            return if (bank != null) review else null
+        }
 
         val codes = otp.findAll(normalized).mapNotNull { match ->
             val prefix = normalized.substring(0, match.range.first).takeLast(45)
@@ -213,7 +251,13 @@ object Parser {
             return null
         }
 
-        val head = bal.find(statement)?.let { statement.take(it.range.first) } ?: statement
+        val head = trailingSummary.find(statement)?.let { statement.take(it.range.first) } ?: statement
+
+        // Foreign currency transactions (e.g., USD/EUR card spends) require manual review instead of guessing INR.
+        if (foreignCurrency.containsMatchIn(head)) {
+            return review
+        }
+
         val values = cash.findAll(head).toList()
         if (values.isEmpty()) return null
         if (values.any { !validAmountFormat.matches(it.groupValues[1].trimEnd(',')) }) return review
@@ -237,16 +281,16 @@ object Parser {
         if (isCredit && nonFinancialReceived.containsMatchIn(head)) return review
 
         val kind = if (isDebit) Kind.Debit else Kind.Credit
-        val partyPattern = if (isDebit) "(?:paid to|to|at|towards)" else "from"
-        val party = Regex(
-            """(?i)\b$partyPattern\s+([a-z][a-z0-9 .&@_-]{1,45}?)(?=\s+(?:on|via|from|ref|using|through|avl|upi|at)\b|[.,;]|$)"""
-        ).find(head)?.groupValues?.get(1)?.trim().orEmpty()
+        val upiInfo = upiInfoPattern.find(normalized)
+        val party = extractParty(isDebit, head, upiInfo)
 
         val last4 = account.find(normalized)?.groupValues?.get(1).orEmpty()
         val rail = railPattern.find(normalized)?.value?.uppercase().orEmpty()
-        val balance = bal.find(normalized)?.let { paise(cash.find(normalized, it.range.last + 1)) }
-        val ref = reference.find(normalized)?.groupValues?.get(1)?.uppercase()
-            ?.takeIf { it.any(Char::isDigit) }.orEmpty()
+        val balance = balOnly.find(normalized)?.let { paise(cash.find(normalized, it.range.last + 1)) }
+        val ref = (
+            reference.find(normalized)?.groupValues?.get(1)
+                ?: upiInfo?.groupValues?.get(1)
+            )?.uppercase()?.takeIf { it.any(Char::isDigit) }.orEmpty()
         val paymentId = razorpayPaymentId.find(head)?.value.orEmpty()
 
         return Alert(

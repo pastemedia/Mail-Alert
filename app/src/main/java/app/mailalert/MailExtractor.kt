@@ -1,8 +1,9 @@
 package app.mailalert
 
 /**
- * Pure-Kotlin helpers for extracting text from email HTML, parsing RFC 5322 `From` headers,
- * and verifying Gmail's `Authentication-Results` DMARC pass alignment.
+ * Pure-Kotlin helpers for extracting text from email HTML, choosing between plain-text stubs and
+ * HTML bodies, detecting forwarded/replied threads, parsing RFC 5322 `From` headers, and
+ * verifying Gmail's `Authentication-Results` DMARC pass alignment.
  */
 object MailExtractor {
     private val styleBlock = Regex("""<style\b[^>]*>.*?</style>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
@@ -15,6 +16,13 @@ object MailExtractor {
     private val angleBracketAddress = Regex("""<([^<>\s]+@[^<>\s]+)>""")
     private val validHost = Regex("""^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$""")
     private val dmarcPass = Regex("""(?i)\bdmarc=pass\b[^;]*\bheader\.from=([a-z0-9.-]+)(?=[;\s]|$)""")
+    private val htmlStubHint = Regex(
+        """(?i)(?:view this email in|html[- ]?compatible|enable html|view in (?:your )?browser|does not support html)"""
+    )
+    private val forwardedSubject = Regex("""(?i)^\s*(?:fwd?|re)\s*:""")
+    private val forwardedBody = Regex(
+        """(?i)(?:-{3,}\s*forwarded message\s*-{3,}|begin forwarded message|-{3,}\s*original message\s*-{3,})"""
+    )
 
     // Multi-label public suffixes relevant to Indian banking domains that must never act as an org root.
     private val disallowedRoots = setOf("co.in", "bank.in", "org.in", "net.in", "com.in", "gov.in", "ac.in", "co.uk")
@@ -36,6 +44,25 @@ object MailExtractor {
             .replace(Regex("""[\s\u00a0]+"""), " ")
             .trim()
     }
+
+    /**
+     * Chooses plain text when it carries meaningful content, but falls back to stripped HTML
+     * when the `text/plain` part is empty or just an HTML-only viewer stub (common in bank emails).
+     */
+    fun selectBestBody(plain: String, html: String): String {
+        val cleanPlain = plain.replace(Regex("""[\s\u00a0]+"""), " ").trim()
+        val cleanHtml = if (html.isBlank()) "" else stripHtml(html)
+        if (cleanPlain.isEmpty()) return cleanHtml
+        if (cleanHtml.isEmpty()) return cleanPlain
+        val plainIsStub = htmlStubHint.containsMatchIn(cleanPlain) || cleanPlain.length < 20
+        return if (plainIsStub && cleanHtml.length > cleanPlain.length) cleanHtml else cleanPlain
+    }
+
+    /**
+     * Bank transaction and OTP alerts are never forwarded or replied threads.
+     */
+    fun isForwardedOrReply(subject: String, body: String = ""): Boolean =
+        forwardedSubject.containsMatchIn(subject) || forwardedBody.containsMatchIn(body)
 
     private fun decodeEntities(input: String): String {
         val named = input

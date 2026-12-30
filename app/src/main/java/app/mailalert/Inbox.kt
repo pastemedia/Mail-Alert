@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -38,13 +40,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private val presetCategories = listOf(
+    "Food", "Groceries", "Travel", "Utilities", "Subscriptions",
+    "Health", "Shopping", "Bills", "Transfer", "Other"
+)
+
+fun bankMonogram(bank: String): String = when (bank) {
+    "Bank of Baroda" -> "BB"
+    "Union Bank" -> "UB"
+    "SBI" -> "SB"
+    "HDFC" -> "HD"
+    "ICICI" -> "IC"
+    "Axis" -> "AX"
+    "PNB" -> "PN"
+    "Canara" -> "CN"
+    "Kotak" -> "KT"
+    "Federal" -> "FB"
+    else -> bank.trim().take(2).uppercase().ifEmpty { "BK" }
+}
 
 fun MainActivity.change(action: (Records) -> Unit) {
     val session = config.getLong("start", 0)
@@ -81,31 +104,65 @@ fun Chips(items: List<String>, current: String, select: (String) -> Unit) {
 
 @Composable
 fun EntryCard(entry: Entry, matched: Boolean, open: () -> Unit) {
+    val badgeBg = when {
+        !entry.isCounted() -> MaterialTheme.colorScheme.surfaceVariant
+        entry.event == "Refund" -> MaterialTheme.colorScheme.tertiaryContainer
+        entry.debit -> MaterialTheme.colorScheme.errorContainer
+        else -> MaterialTheme.colorScheme.secondaryContainer
+    }
+    val badgeFg = when {
+        !entry.isCounted() -> MaterialTheme.colorScheme.onSurfaceVariant
+        entry.event == "Refund" -> MaterialTheme.colorScheme.onTertiaryContainer
+        entry.debit -> MaterialTheme.colorScheme.onErrorContainer
+        else -> MaterialTheme.colorScheme.onSecondaryContainer
+    }
+
     Box(Modifier.fillMaxWidth().clickable(onClick = open)) {
         Panel {
-            Row {
-                val prefix = (if (entry.pinned) "★ " else "") + (if (!entry.opened) "● " else "")
-                Text(
-                    prefix + entry.label(),
-                    Modifier.weight(1f),
-                    fontWeight = FontWeight.Bold
-                )
-                val sign = if (!entry.isCounted()) "" else if (entry.debit) "−" else "+"
-                Text(
-                    sign + money(entry.amount),
-                    color = if (entry.debit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(badgeBg, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = bankMonogram(entry.bank),
+                        color = badgeFg,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val prefix = (if (entry.pinned) "★ " else "") + (if (!entry.opened) "● " else "")
+                        Text(
+                            prefix + entry.label(),
+                            Modifier.weight(1f),
+                            fontWeight = FontWeight.Bold
+                        )
+                        val sign = if (!entry.isCounted()) "" else if (entry.debit) "−" else "+"
+                        Text(
+                            sign + money(entry.amount),
+                            color = if (entry.debit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Note(
+                        listOf(
+                            entry.event,
+                            entry.category.takeIf { it.isNotBlank() && it != "Other" }.orEmpty(),
+                            entry.method,
+                            entry.party,
+                            if (matched) "Matched refund" else "",
+                            stamp(entry.time)
+                        ).filter(String::isNotBlank).joinToString(" · ")
+                    )
+                }
             }
-            Note(
-                listOf(
-                    entry.event,
-                    entry.method,
-                    entry.party,
-                    if (matched) "Matched refund" else "",
-                    stamp(entry.time)
-                ).filter(String::isNotBlank).joinToString(" · ")
-            )
             if (entry.event == "Legacy") {
                 Note("Review this earlier entry to include it in totals.")
             }
@@ -151,7 +208,7 @@ fun Inbox(
         OutlinedTextField(
             value = query,
             onValueChange = { vm.searchQuery = it },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag("inbox_search"),
             singleLine = true,
             label = { Text(activity.label("Search")) },
             trailingIcon = {
@@ -285,6 +342,7 @@ private fun Editor(activity: MainActivity, entry: Entry, close: () -> Unit) {
                     label = { Text(activity.label("Merchant")) },
                     singleLine = true
                 )
+                Chips(presetCategories, group) { group = it }
                 OutlinedTextField(
                     value = group,
                     onValueChange = { group = it.take(35) },

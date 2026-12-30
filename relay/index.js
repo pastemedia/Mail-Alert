@@ -14,6 +14,13 @@ const devices = getFirestore().collection('mailalertDevices')
 const audience = defineString('WEB_CLIENT')
 const auth = new OAuth2Client()
 
+function applySecurityHeaders(res) {
+  if (typeof res.set === 'function') {
+    res.set('Cache-Control', 'no-store')
+    res.set('X-Content-Type-Options', 'nosniff')
+  }
+}
+
 async function verifyBearerClaims(req) {
   const bearer = /^Bearer (\S+)$/.exec(req.get('authorization') || '')
   const expectedAudience = audience.value()
@@ -42,6 +49,7 @@ function isAlreadyExistsError(err) {
 exports.register = onRequest(
   { region: 'asia-south1', maxInstances: 3 },
   async (req, res) => {
+    applySecurityHeaders(res)
     if (req.method !== 'POST') return res.sendStatus(405)
     if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
       return res.sendStatus(400)
@@ -77,11 +85,12 @@ exports.register = onRequest(
 exports.notify = onMessagePublished(
   { topic: 'mailalert', region: 'asia-south1', retry: true },
   async (event) => {
-    if (Date.now() - Date.parse(event.time) > 120000) return
+    const eventTime = Date.parse(event?.time)
+    if (!Number.isFinite(eventTime) || Date.now() - eventTime > 120000) return
 
     let id
     try {
-      id = key(event.data.message.json.emailAddress)
+      id = key(event?.data?.message?.json?.emailAddress)
     } catch {
       return
     }
@@ -111,7 +120,7 @@ exports.verifyPayment = onRequest(
     secrets: ['MERCHANT_EMAIL', 'RAZORPAY_ID', 'RAZORPAY_SECRET']
   },
   async (req, res) => {
-    res.set('Cache-Control', 'no-store')
+    applySecurityHeaders(res)
     if (req.method !== 'POST') return res.sendStatus(405)
     if (!eligible(req.body)) return res.sendStatus(400)
 

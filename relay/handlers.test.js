@@ -54,6 +54,9 @@ const stubs = {
   'google-auth-library': {
     OAuth2Client: class {
       async verifyIdToken({ idToken, audience }) {
+        if (idToken === 'unverified' && audience === 'test-audience') {
+          return { getPayload: () => ({ email: 'owner@example.org', email_verified: false }) }
+        }
         if (idToken !== 'sample' || audience !== 'test-audience') {
           throw new Error('Unauthorized')
         }
@@ -82,11 +85,15 @@ function resetState() {
 
 async function callRegister({ method = 'POST', auth = 'Bearer sample', body } = {}) {
   let status
+  const headers = {}
   await register(
     { method, get: () => auth, body },
-    { sendStatus: (code) => { status = code } }
+    {
+      set: (k, v) => { headers[k] = v },
+      sendStatus: (code) => { status = code }
+    }
   )
-  return status
+  return { status, headers }
 }
 
 const event = (emailAddress, age = 0) => ({
@@ -94,35 +101,41 @@ const event = (emailAddress, age = 0) => ({
   data: { message: { json: { emailAddress } } }
 })
 
-test('registration validates method, body, identity, and ignores user supplied email', async () => {
+test('registration validates method, body, identity, security headers, and ignores user supplied email', async () => {
   resetState()
-  assert.equal(await callRegister({ method: 'GET', body: {} }), 405)
-  assert.equal(await callRegister({ body: null }), 400)
-  assert.equal(await callRegister({ body: ['bad'] }), 400)
-  assert.equal(await callRegister({ auth: 'Bearer wrong', body: { token: 'x'.repeat(120) } }), 401)
-  assert.equal(await callRegister({ body: { token: 'short' } }), 400)
+  assert.equal((await callRegister({ method: 'GET', body: {} })).status, 405)
+  assert.equal((await callRegister({ body: null })).status, 400)
+  assert.equal((await callRegister({ body: ['bad'] })).status, 400)
+  assert.equal((await callRegister({ auth: 'Bearer wrong', body: { token: 'x'.repeat(120) } })).status, 401)
+  assert.equal((await callRegister({ auth: 'Bearer unverified', body: { token: 'x'.repeat(120) } })).status, 401)
+  assert.equal((await callRegister({ body: { token: 'short' } })).status, 400)
   assert.equal(collectionMap('mailalertDevices').size, 0)
 
-  assert.equal(
-    await callRegister({
-      body: { remove: false, token: 'x'.repeat(120), email: 'wrong@example.org' }
-    }),
-    204
-  )
+  const ok = await callRegister({
+    body: { remove: false, token: 'x'.repeat(120), email: 'wrong@example.org' }
+  })
+  assert.equal(ok.status, 204)
+  assert.equal(ok.headers['Cache-Control'], 'no-store')
+  assert.equal(ok.headers['X-Content-Type-Options'], 'nosniff')
   assert.deepEqual([...collectionMap('mailalertDevices').keys()], [key('owner@example.org')])
 })
 
-test('authenticated removal unregisters this phone', async () => {
+test('authenticated removal only deletes matching device token', async () => {
   resetState()
   const token = 'x'.repeat(120)
+  const otherToken = 'y'.repeat(120)
   await callRegister({ body: { token } })
-  assert.equal(await callRegister({ body: { token, remove: true } }), 204)
+  assert.equal((await callRegister({ body: { token: otherToken, remove: true } })).status, 204)
+  assert.equal(collectionMap('mailalertDevices').size, 1)
+  assert.equal((await callRegister({ body: { token, remove: true } })).status, 204)
   assert.equal(collectionMap('mailalertDevices').size, 0)
 })
 
-test('routes only fresh matching events and removes dead tokens', async () => {
+test('routes only fresh matching events, ignores malformed events, and removes dead tokens', async () => {
   resetState()
   await callRegister({ body: { token: 'x'.repeat(120) } })
+  await notify({})
+  await notify({ time: 'not-a-date', data: { message: { json: { emailAddress: 'owner@example.org' } } } })
   await notify(event('wrong@example.org'))
   await notify(event('owner@example.org', 130000))
   assert.equal(sent.length, 0)
@@ -136,16 +149,20 @@ test('routes only fresh matching events and removes dead tokens', async () => {
   assert.equal(collectionMap('mailalertDevices').size, 0)
 })
 
-test('merchant endpoint enforces method, auth, owner, upstream errors, and single capture', async () => {
+test('merchant endpoint enforces headers, method, auth, owner, upstream errors, and single capture', async () => {
   resetState()
   const body = { amount: 20000, ref: '000001112222', id: 'pay_12345678901234' }
   const call = async ({ method = 'POST', auth = 'Bearer sample', payload = body } = {}) => {
     let status
+    const headers = {}
     await verifyPayment(
       { method, body: payload, get: () => auth },
-      { set: () => {}, sendStatus: (code) => { status = code } }
+      {
+        set: (k, v) => { headers[k] = v },
+        sendStatus: (code) => { status = code }
+      }
     )
-    return status
+    return { status, headers }
   }
 
   let fetched = 0
@@ -170,37 +187,39 @@ test('merchant endpoint enforces method, auth, owner, upstream errors, and singl
   }
 
   try {
-    assert.equal(await call({ method: 'GET' }), 405)
-    assert.equal(await call({ payload: { id: 'bad' } }), 400)
-    assert.equal(await call({ auth: 'Bearer wrong' }), 401)
+    const getRes = await call({ method: 'GET' })
+    assert.equal(getRes.status, 405)
+    assert.equal(getRes.headers['Cache-Control'], 'no-store')
+    assert.equal(getRes.headers['X-Content-Type-Options'], 'nosniff')
+    assert.equal((await call({ payload: { id: 'bad' } })).status, 400)
+    assert.equal((await call({ auth: 'Bearer wrong' })).status, 401)
+    assert.equal((await call({ auth: 'Bearer unverified' })).status, 403)
 
     process.env.MERCHANT_EMAIL = 'someone@example.org'
-    assert.equal(await call(), 403)
+    assert.equal((await call()).status, 403)
     assert.equal(fetched, 0)
 
     process.env.MERCHANT_EMAIL = 'owner@example.org'
     delete process.env.RAZORPAY_ID
     delete process.env.RAZORPAY_SECRET
-    assert.equal(await call(), 503)
+    assert.equal((await call()).status, 503)
 
     process.env.RAZORPAY_ID = 'rzp_live_mock'
     process.env.RAZORPAY_SECRET = 'mock'
-    assert.equal(await call(), 204)
-    assert.equal(await call(), 409)
+    assert.equal((await call()).status, 204)
+    assert.equal((await call()).status, 409)
 
-    // Upstream timeout -> 504
     global.fetch = async () => {
       const err = new Error('Timed out')
       err.name = 'TimeoutError'
       throw err
     }
-    assert.equal(await call({ payload: { ...body, id: 'pay_99999999999999' } }), 504)
+    assert.equal((await call({ payload: { ...body, id: 'pay_99999999999999' } })).status, 504)
 
-    // Upstream network error -> 502
     global.fetch = async () => {
       throw new Error('ECONNRESET')
     }
-    assert.equal(await call({ payload: { ...body, id: 'pay_88888888888888' } }), 502)
+    assert.equal((await call({ payload: { ...body, id: 'pay_88888888888888' } })).status, 502)
   } finally {
     global.fetch = fetchBefore
   }

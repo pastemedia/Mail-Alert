@@ -44,6 +44,9 @@ fun Export(activity: MainActivity, rows: List<Entry>) {
         }
     }
 
+    if (rows.isNotEmpty()) {
+        Note("Ready to export ${rows.size} transaction(s) from this period.")
+    }
     Row {
         listOf("pdf", "xlsx").forEach { ext ->
             TextButton(

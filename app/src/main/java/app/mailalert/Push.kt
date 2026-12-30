@@ -1,12 +1,14 @@
 package app.mailalert
 
 import android.accounts.Account
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.NoCredentialException
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -19,6 +21,7 @@ import com.google.android.gms.auth.GoogleAuthUtil
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.tasks.Tasks
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
@@ -45,20 +48,30 @@ object Push {
 
     /**
      * Interactive Google ID sign-in via AndroidX Credential Manager for enabling push delivery.
-     * Verifies that the selected credential matches the connected primary Gmail address.
+     * Falls back to explicit Sign-In with Google when no cached One-Tap credential exists,
+     * and verifies that the selected account matches the connected primary Gmail address.
      */
     suspend fun requestIdentityToken(activity: Activity, expectedEmail: String): String {
         val cfg = activeConfig(activity)
         require(cfg.webClientId.isNotBlank()) { "Web Client ID is not configured" }
-        val option = GetGoogleIdOption.Builder()
-            .setServerClientId(cfg.webClientId)
-            .setFilterByAuthorizedAccounts(false)
-            .setAutoSelectEnabled(false)
+        val manager = CredentialManager.create(activity)
+        val oneTapRequest = GetCredentialRequest.Builder()
+            .addCredentialOption(
+                GetGoogleIdOption.Builder()
+                    .setServerClientId(cfg.webClientId)
+                    .setFilterByAuthorizedAccounts(false)
+                    .setAutoSelectEnabled(false)
+                    .build()
+            )
             .build()
-        val request = GetCredentialRequest.Builder()
-            .addCredentialOption(option)
-            .build()
-        val response = CredentialManager.create(activity).getCredential(activity, request)
+        val response = try {
+            manager.getCredential(activity, oneTapRequest)
+        } catch (_: NoCredentialException) {
+            val fallbackRequest = GetCredentialRequest.Builder()
+                .addCredentialOption(GetSignInWithGoogleOption.Builder(cfg.webClientId).build())
+                .build()
+            manager.getCredential(activity, fallbackRequest)
+        }
         val credential = response.credential
         require(
             credential is CustomCredential &&
@@ -210,6 +223,7 @@ object Push {
             conn.readTimeout = 20_000
             conn.setRequestProperty("Authorization", "Bearer $idToken")
             conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("User-Agent", "MailAlert/${BuildConfig.VERSION_NAME}")
             conn.doOutput = true
             conn.outputStream.use { it.write(data.toString().toByteArray(Charsets.UTF_8)) }
             val status = conn.responseCode
@@ -294,6 +308,7 @@ class PushSignal : FirebaseMessagingService() {
 }
 
 class MailApplication : android.app.Application() {
+    @SuppressLint("ApplySharedPref")
     override fun onCreate() {
         super.onCreate()
         val fallback = Thread.getDefaultUncaughtExceptionHandler()

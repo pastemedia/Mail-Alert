@@ -21,8 +21,8 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run unit tests, lint, builds, and androidTest compilation
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleInternal compileDebugAndroidTestKotlin
+      - name: Run unit tests, lint, builds (including R8 release), and androidTest compilation
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleInternal assembleRelease compileDebugAndroidTestKotlin
 
       - name: Verify Room schema migrations
         run: python3 checks/migration.py

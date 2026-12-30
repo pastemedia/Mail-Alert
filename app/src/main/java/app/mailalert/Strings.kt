@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import java.util.Locale
 
-private val labelResources = mapOf(
+internal val labelResources = mapOf(
     "Banks" to R.string.label_banks,
     "Privacy" to R.string.label_privacy,
     "Cash flow" to R.string.label_cash_flow,
@@ -67,7 +67,39 @@ private val labelResources = mapOf(
     "Import google-services.json" to R.string.label_import_google_services,
     "Save & Verify" to R.string.label_save_verify,
     "Hide" to R.string.label_hide,
-    "Open App Info" to R.string.label_open_app_info
+    "Open App Info" to R.string.label_open_app_info,
+    "History locked" to R.string.label_history_locked,
+    "Your transaction history is encrypted on this phone. Unlock with fingerprint, face, or screen PIN." to R.string.label_history_locked_note,
+    "No matching transactions." to R.string.label_no_matching_txns,
+    "Swipe to archive or restore. Tap to edit." to R.string.label_swipe_hint,
+    "Fictional alerts stay out of your history." to R.string.label_fictional_note,
+    "No technical setup or Firebase account is required. You can use MailAlert 100% locally for free, or plug in your own free-tier Firebase key anytime." to R.string.label_setup_intro,
+    "Popups are allowed on this phone." to R.string.label_popups_allowed,
+    "Let MailAlert alert you when a payment or OTP arrives." to R.string.label_allow_alerts_note,
+    "Read-only access on your phone. MailAlert never sends, edits, or deletes email." to R.string.label_readonly_note,
+    "Fast Gmail wake-up is active (100% local, no Firebase needed)." to R.string.label_fast_local_active,
+    "Works without Firebase! Turn on Gmail wake-up for faster local alerts, or optionally add your own free-tier Firebase key." to R.string.label_works_without_firebase,
+    "Likely subscriptions" to R.string.label_likely_subscriptions,
+    "Monthly budget · all accounts" to R.string.label_monthly_budget,
+    "Six months · income and spending" to R.string.label_six_months,
+    "Include amounts below ₹500" to R.string.label_include_below_500,
+    "Unverified email notices" to R.string.label_unverified_notices,
+    "Unusual debit warnings" to R.string.label_unusual_debit_warnings,
+    "Estimate recurring payments" to R.string.label_estimate_recurring,
+    "Bank first in popup" to R.string.label_bank_first_popup,
+    "Repeat pinned unread alerts daily" to R.string.label_repeat_pinned,
+    "Check on Gmail notifications" to R.string.label_check_gmail_notifs,
+    "Include available balance" to R.string.label_include_balance,
+    "Food" to R.string.label_cat_food,
+    "Groceries" to R.string.label_cat_groceries,
+    "Travel" to R.string.label_cat_travel,
+    "Utilities" to R.string.label_cat_utilities,
+    "Subscriptions" to R.string.label_cat_subscriptions,
+    "Health" to R.string.label_cat_health,
+    "Shopping" to R.string.label_cat_shopping,
+    "Bills" to R.string.label_cat_bills,
+    "Transfer" to R.string.label_cat_transfer,
+    "Other" to R.string.label_cat_other
 )
 
 /**

@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,12 +20,12 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 /**
- * Holds UI and vault observation state across configuration changes (such as screen rotation)
- * so screens, filters, and unlock status are not lost and the database is observed reactively
- * rather than re-queried on every SharedPreferences write.
+ * Holds UI, vault, and WorkManager sync state across configuration changes (such as screen rotation)
+ * so screens, filters, and unlock status are preserved and the database is observed reactively.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MailViewModel(application: Application) : AndroidViewModel(application) {
@@ -44,6 +46,16 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     fun updateVaultState(connected: Boolean, locked: Boolean, generation: Long) {
         vaultState.value = VaultKey(connected, locked, generation)
     }
+
+    val syncing: StateFlow<Boolean> = runCatching {
+        WorkManager.getInstance(application)
+            .getWorkInfosForUniqueWorkFlow("mail")
+            .map { infos ->
+                infos.any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
+            }
+            .catch { emit(false) }
+    }.getOrElse { flowOf(false) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val entries: StateFlow<List<Entry>> = vaultState
         .flatMapLatest { state ->

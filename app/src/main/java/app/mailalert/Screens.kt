@@ -35,6 +35,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -64,6 +65,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -84,11 +88,11 @@ fun stamp(epochMillis: Long): String = Instant.ofEpochMilli(epochMillis)
     .format(DateTimeFormatter.ofPattern("dd MMM, h:mm a"))
 
 @Composable
-fun Panel(content: @Composable ColumnScope.() -> Unit) {
+fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(22.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(
             Modifier.padding(18.dp),
@@ -99,8 +103,12 @@ fun Panel(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-fun Heading(text: String) =
-    Text(LocalContext.current.label(text), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+fun Heading(text: String) = Text(
+    text = LocalContext.current.label(text),
+    fontSize = 18.sp,
+    fontWeight = FontWeight.Bold,
+    modifier = Modifier.semantics { heading() }
+)
 
 @Composable
 fun Note(text: String) =
@@ -132,6 +140,7 @@ fun MailApp(activity: MainActivity) {
     }
     val entries by vm.entries.collectAsState()
     val reminders by vm.reminders.collectAsState()
+    val syncing by vm.syncing.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -166,6 +175,7 @@ fun MailApp(activity: MainActivity) {
                         NavigationBarItem(
                             selected = tab == index,
                             onClick = { vm.tab = index },
+                            modifier = Modifier.testTag("nav_$index"),
                             icon = { Icon(icons[index], contentDescription = name) },
                             label = { Text(name, maxLines = 1) },
                             alwaysShowLabel = tab == index
@@ -184,7 +194,7 @@ fun MailApp(activity: MainActivity) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = if (tab == 0) "MailAlert" else names[tab],
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).semantics { heading() },
                                 fontSize = 30.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = (-1).sp
@@ -204,6 +214,9 @@ fun MailApp(activity: MainActivity) {
                                 }
                             }
                         }
+                        if (syncing) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                        }
                         if (activity.message.isNotEmpty()) {
                             Text(
                                 text = activity.message,
@@ -217,21 +230,22 @@ fun MailApp(activity: MainActivity) {
                     }
 
                     if (tab == 0) {
+                        val activePush = prefs.getBoolean("push", false) && Push.isReady(activity)
                         item {
                             Summary(
                                 rows = entries.filter { it.isCounted() && it.event != "Refund" },
                                 locked = locked,
                                 connected = email != null,
-                                last = lastSync
+                                last = lastSync,
+                                cloudPush = activePush
                             )
                         }
                         val listenerGranted = nm.isNotificationListenerAccessGranted(
                             ComponentName(activity, GmailSignal::class.java)
                         )
                         val wakeReady = prefs.getBoolean("wake", false) && listenerGranted
-                        val pushReady = prefs.getBoolean("push", false) && Push.isReady(activity)
                         val showWizard = !prefs.getBoolean("setupDismissed", false) &&
-                            (!notificationsEnabled || email == null || (!wakeReady && !pushReady))
+                            (!notificationsEnabled || email == null || (!wakeReady && !activePush))
                         if (showWizard) {
                             item {
                                 EasySetupCard(
@@ -265,8 +279,12 @@ fun MailApp(activity: MainActivity) {
 
                     if (locked) {
                         item {
-                            Button(onClick = { activity.verify { vm.unlocked = true } }) {
-                                Text(activity.label("Unlock history"))
+                            Panel {
+                                Heading("History locked")
+                                Note("Your transaction history is encrypted on this phone. Unlock with fingerprint, face, or screen PIN.")
+                                Button(onClick = { activity.verify { vm.unlocked = true } }) {
+                                    Text(activity.label("Unlock history"))
+                                }
                             }
                         }
                     }
@@ -277,7 +295,27 @@ fun MailApp(activity: MainActivity) {
                         }
                         item { Heading("Recent transactions") }
                         if (entries.isEmpty()) {
-                            item { Note("New transactions appear after sync.") }
+                            item {
+                                Panel {
+                                    Note("New transactions appear automatically after sync. Want to load recent history right away?")
+                                    OutlinedButton(
+                                        onClick = {
+                                            activity.verify {
+                                                val edit = prefs.edit()
+                                                activity.mailboxes().forEachIndexed { index, address ->
+                                                    val key = if (index == 0) "import" else "import:$address"
+                                                    edit.putLong(key, System.currentTimeMillis() - 30 * DAY)
+                                                }
+                                                edit.apply()
+                                                activity.schedule()
+                                                activity.message = "30-day history import queued"
+                                            }
+                                        }
+                                    ) {
+                                        Text("Import previous 30 days")
+                                    }
+                                }
+                            }
                         }
                         items(entries.filterNot { it.archived }.take(8), key = { it.id }) { entry ->
                             EntryCard(entry, matched = entry.id in matched) {
@@ -335,7 +373,13 @@ fun MailApp(activity: MainActivity) {
 }
 
 @Composable
-private fun Summary(rows: List<Entry>, locked: Boolean, connected: Boolean, last: Long) {
+private fun Summary(
+    rows: List<Entry>,
+    locked: Boolean,
+    connected: Boolean,
+    last: Long,
+    cloudPush: Boolean
+) {
     val start = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     val today = rows.filter { it.time >= start }
     val context = LocalContext.current
@@ -347,11 +391,16 @@ private fun Summary(rows: List<Entry>, locked: Boolean, connected: Boolean, last
             .padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        val header = when {
+            !connected -> "BANKING  /  OTP"
+            cloudPush -> "TODAY  ·  ENCRYPTED  ·  CLOUD PUSH"
+            else -> "TODAY  ·  ENCRYPTED  ·  LOCAL MODE"
+        }
         Text(
-            text = if (connected) "TODAY  /  EMAIL ALERTS" else "BANKING  /  OTP",
+            text = header,
             color = lime,
             fontSize = 12.sp,
-            letterSpacing = 1.5.sp
+            letterSpacing = 1.4.sp
         )
         when {
             !connected -> Text(
@@ -376,15 +425,12 @@ private fun Summary(rows: List<Entry>, locked: Boolean, connected: Boolean, last
                 }
             }
         }
-        Text(
-            text = when {
-                !connected -> "Get private alerts from Gmail, even for ₹1."
-                last == 0L -> "Waiting for first sync"
-                else -> "Last sync · ${stamp(last)}"
-            },
-            color = Color.White,
-            fontSize = 13.sp
-        )
+        val footerText = when {
+            !connected -> "Get private alerts from Gmail, even for ₹1."
+            last == 0L -> "Waiting for first sync"
+            else -> "${today.size} alert(s) today · Last sync ${stamp(last)}"
+        }
+        Text(text = footerText, color = Color.White, fontSize = 13.sp)
     }
 }
 
@@ -544,6 +590,18 @@ private fun Preferences(
         Samples(activity, enabled)
         Panel {
             Heading("Privacy")
+            val activeCfg = Push.activeConfig(activity)
+            val modeLine = if (prefs.getBoolean("push", false) && activeCfg.isPushReady) {
+                "✓ Delivery mode: Optional Firebase (${activeCfg.projectId})"
+            } else {
+                "✓ Delivery mode: 100% Local (no Firebase)"
+            }
+            Note(
+                "✓ Local vault encrypted (SQLCipher + Android Keystore)\n" +
+                    "✓ Screenshots & recents blocked (FLAG_SECURE)\n" +
+                    "✓ Cloud backups disabled · Zero ads or analytics\n" +
+                    modeLine
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("App lock · biometric or screen lock", Modifier.weight(1f))
                 Switch(
@@ -556,12 +614,12 @@ private fun Preferences(
                     }
                 )
             }
-            Note("History is encrypted on this phone. Codes expire from memory within five minutes. Android may retain copied codes on the clipboard.")
+            Note("Codes expire from memory within five minutes. Android may retain copied codes on the clipboard.")
             TextButton(onClick = { confirmErase = true }) {
                 Text("Disconnect and erase local data", color = coral)
             }
         }
-        Panel {
+        Panel(Modifier.testTag("about_panel")) {
             Heading("About")
             Note("MailAlert ${BuildConfig.VERSION_NAME}")
             Note("Author · SB Luwang\nPublisher · Omega Offset Printers")

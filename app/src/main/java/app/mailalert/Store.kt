@@ -1,5 +1,6 @@
 package app.mailalert
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
@@ -184,6 +185,7 @@ object Store {
 
     private fun keys(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
+    @SuppressLint("ApplySharedPref")
     private fun passphrase(context: Context): ByteArray {
         val encoded = context.config.getString("wrapped", null)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -223,6 +225,7 @@ object Store {
         return db.records()
     }
 
+    @SuppressLint("ApplySharedPref")
     @Synchronized
     fun erase(context: Context) {
         instance?.close()

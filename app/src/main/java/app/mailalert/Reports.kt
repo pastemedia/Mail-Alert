@@ -26,6 +26,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -322,7 +324,10 @@ private fun SpeakerPanel(activity: MainActivity, revision: Int) {
 
         if (speakerOn) {
             OutlinedButton(
-                onClick = { Speaker.credit(activity, 35_000, System.currentTimeMillis(), sample = true) }
+                onClick = {
+                    val blocked = Speaker.credit(activity, 35_000, System.currentTimeMillis(), sample = true)
+                    activity.message = blocked ?: "Playing sample announcement…"
+                }
             ) {
                 Text("Try a sample · ₹350")
             }
@@ -402,11 +407,21 @@ private fun HourStepper(label: String, hour: Int, onChange: (Int) -> Unit) {
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(label, Modifier.weight(1f))
-        OutlinedButton(onClick = { onChange((hour + 23) % 24) }) { Text("−") }
+        OutlinedButton(
+            onClick = { onChange((hour + 23) % 24) },
+            modifier = Modifier.semantics { contentDescription = "Decrease $label" }
+        ) {
+            Text("−")
+        }
         Text(
             text = String.format(Locale.ROOT, "%02d:00", hour),
             fontWeight = FontWeight.Bold
         )
-        OutlinedButton(onClick = { onChange((hour + 1) % 24) }) { Text("+") }
+        OutlinedButton(
+            onClick = { onChange((hour + 1) % 24) },
+            modifier = Modifier.semantics { contentDescription = "Increase $label" }
+        ) {
+            Text("+")
+        }
     }
 }
