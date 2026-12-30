@@ -1,30 +1,30 @@
-# MailAlert 0.3 • release assessment
+# MailAlert 0.4 • release assessment
 
-**Decision — internal testing only.** The test APK uses the existing Android debug certificate and disables debugging. It is unsuitable for production or merchant settlement decisions. Never distribute the private debug key. The APK runs local samples without Google credentials. Real Gmail access requires registering the application signing certificate and obtaining consent. Cloud and merchant features require a separately configured build.
+**Decision — internal testing only.** The `internal` test APK uses the existing Android debug certificate and disables debugging (`debug` remains debuggable for IDE use). It is unsuitable for production or merchant settlement decisions. Never distribute the private debug key. The APK runs local samples without Google credentials. Real Gmail access requires registering the application signing certificate and obtaining consent. Cloud and merchant features require a separately configured build.
 
 ## Audit response
 
 | Area | Change | Evidence still needed |
 |---|---|---|
-| False payments | Match amount to completion wording. Reject cancellation, requests, fraud prompts, negation and uncertain status. Keep refunds separate and flag older history for review. | Representative, redacted subject and body pairs from each bank, including forwarded mail, changed formats and multiple currencies |
-| Lost notification | Retain an encrypted pointer and retry while eligible. Use expedited work where available, Gmail triggers, a delayed reconciliation and periodic sync. | On-device permission, channel, idle, offline and power-management tests. NotificationManager accepting a post does not prove display. |
-| Security | Authenticated erase and export, device lock, storage limits, masked numbers, duplicate controls, optional push removal, private notification content, clipboard cleanup when foreground access returns | Independent security assessment, real hardware testing, processor contracts and Google restricted-scope review |
+| False payments | Match amount to completion wording across all ten bank templates. Strip HTML `<head>`/`<style>`/`<script>`, footers and URLs before stop-word checks. Validate RFC 5322 `From` and DMARC organizational-domain alignment. Keep refunds separate and exclude Legacy/Ignored entries from totals and recurring detection. | Representative, redacted subject and body pairs from each bank, including forwarded mail, changed formats and multiple currencies |
+| Lost notification | Retain an encrypted pointer and retry while eligible. Cap Gmail pagination per sync with 429/5xx retry handling. Use expedited work where available, Gmail triggers, a delayed reconciliation and periodic sync. | On-device permission, channel, idle, offline and power-management tests. NotificationManager accepting a post does not prove display. |
+| Security & lifecycle | Authenticated off-main-thread erase, ViewModel + reactive Room Flows with v3 SQLite indexes, rotation-safe unlock and export, AndroidX Credential Manager + audience-scoped background ID tokens, hardened Keystore recovery, distinct relay HTTP status codes | Independent security assessment, real hardware testing, processor contracts and Google restricted-scope review |
 | Account management | Multiple mailboxes on one device, one shared encrypted ledger, primary-only cloud push, 30-day import, bank filters, review-only senders | Multi-account authorisation testing. Active account switching is dependent on Google Play services. |
-| Merchant | Optional single-owner Razorpay capture lookup. No announcement for a missing match. | Authorised provider integration, payout reconciliation and real-world reversal and refund testing |
-| Languages | English, Hindi, Bengali and Manipuri notification phrases, navigation and selected labels, system night mode | Finish untranslated explanatory copy, native-speaker review, large text, TalkBack and visual device tests |
-| Diagnostics | Local crash count, sync state, blocked count and last posting delay | Fleet-level crash and delivery monitoring with consent, redaction and a retention policy. No remote telemetry deployed. |
+| Merchant | Optional single-owner Razorpay capture lookup with explicit `400`/`401`/`403`/`405`/`409`/`502`/`503`/`504` responses. No announcement for a missing match. | Authorised provider integration, payout reconciliation and real-world reversal and refund testing |
+| Languages & UI | English, Hindi, Bengali and Manipuri Android `strings.xml` resources, notification phrases, swipe-to-archive Undo snackbar, system night mode | Finish untranslated explanatory copy, native-speaker review, large text, TalkBack and visual device tests |
+| Diagnostics & CI | Local crash count, sync state, blocked count, redacted error codes and last posting delay; GitHub Actions CI + Android instrumented vault/migration tests | Fleet-level crash and delivery monitoring with consent, redaction and a retention policy. No remote telemetry deployed. |
 
 ## Reproduce local checks
 
 Use JDK 17, Android API 35 and Build Tools 35.0.0, Node 22 and Python 3.
 
-    ./gradlew testDebugUnitTest assembleDebug
-    ./gradlew lintDebug
+    ./gradlew testDebugUnitTest lintDebug assembleDebug assembleInternal compileDebugAndroidTestKotlin
     python3 checks/migration.py
+    python3 -m unittest discover -s checks -p "test_*.py" -v
     npm ci --prefix relay
     npm test --prefix relay
 
-The migration check compares SQLite schema and data with generated Room definitions. It does not exercise Android Keystore or SQLCipher on a phone. Tests use synthetic amounts, three previously adapted historical templates and mocked cloud endpoints. The sender-domain list does not imply certification by any bank.
+The migration check compares v1 -> v2 -> v3 SQLite table and index definitions with generated Room definitions; on-device SQLCipher/Keystore and Room migration tests live in `app/src/androidTest/`. Unit tests use synthetic amounts, ten-bank templates, HTML/DMARC edge cases and mocked cloud endpoints. The sender-domain list does not imply certification by any bank.
 
 ## Required before release
 

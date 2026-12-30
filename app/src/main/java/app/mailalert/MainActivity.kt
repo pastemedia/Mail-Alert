@@ -1,129 +1,252 @@
 package app.mailalert
 
 import android.app.NotificationManager
-import android.app.Activity.RESULT_OK
-import android.content.*
-import android.os.*
+import android.content.Intent
+import android.content.SharedPreferences
+import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
-import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.work.WorkManager
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
-import kotlinx.coroutines.*
+import com.google.android.gms.tasks.Tasks
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
 
-class MainActivity:FragmentActivity(){
-    var message by mutableStateOf("")
-    var unlocked by mutableStateOf(false)
+class MainActivity : FragmentActivity() {
+    val viewModel: MailViewModel by viewModels()
+
+    var message: String
+        get() = viewModel.message
+        set(value) {
+            viewModel.message = value
+        }
+
+    var unlocked: Boolean
+        get() = viewModel.unlocked
+        set(value) {
+            viewModel.unlocked = value
+        }
+
     var revision by mutableIntStateOf(0)
-    private val changes=SharedPreferences.OnSharedPreferenceChangeListener { _,_-> revision++ }
-    private val auth by lazy { Identity.getAuthorizationClient(this) }
-    private val permission=registerForActivityResult(ActivityResultContracts.RequestPermission()){
+
+    private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         revision++
-        if(it && config.contains("email")) schedule(expedited=true)
-        message=if(it) "Alerts enabled" else "Allow notifications in Android settings to receive alerts."
-    }
-    private val consent=registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()){
-        runCatching { complete(auth.getAuthorizationResultFromIntent(it.data)) }
-            .onFailure { message="Gmail access was not granted." }
     }
 
-    override fun onCreate(state:Bundle?){
+    private val authClient by lazy { Identity.getAuthorizationClient(this) }
+
+    private val notificationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        revision++
+        if (granted && config.contains("email")) schedule(expedited = true)
+        message = if (granted) {
+            "Alerts enabled"
+        } else {
+            "Allow notifications in Android settings to receive alerts."
+        }
+    }
+
+    private val gmailConsent = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        runCatching { completeAuthorization(authClient.getAuthorizationResultFromIntent(result.data)) }
+            .onFailure { message = "Gmail access was not granted." }
+    }
+
+    override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         Alerts.channels(this)
-        config.registerOnSharedPreferenceChangeListener(changes)
-        if(config.contains("email")) {
-            schedule(true)
-            schedule(expedited=true)
-            reports(true)
+        config.registerOnSharedPreferenceChangeListener(preferenceListener)
+        if (config.contains("email")) {
+            schedule(periodic = true)
+            schedule(expedited = true)
+            reports(enabled = true)
         }
         setContent { MailApp(this) }
     }
-    override fun onDestroy(){
-        config.unregisterOnSharedPreferenceChangeListener(changes)
+
+    override fun onDestroy() {
+        config.unregisterOnSharedPreferenceChangeListener(preferenceListener)
         super.onDestroy()
     }
-    override fun onResume(){
+
+    override fun onResume() {
         super.onResume()
         revision++
-        if(config.getInt("waiting",0)>0 && getSystemService(NotificationManager::class.java).areNotificationsEnabled()) schedule(expedited=true)
+        if (config.getInt("waiting", 0) > 0 &&
+            getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+        ) {
+            schedule(expedited = true)
+        }
     }
-    override fun onWindowFocusChanged(hasFocus:Boolean){
-        super.onWindowFocusChanged(hasFocus)
-        if(hasFocus) clearOldClip(this)
-    }
-    override fun onStop(){ unlocked=false; super.onStop() }
 
-    fun notifications(){
-        if(Build.VERSION.SDK_INT>=33 && !getSystemService(NotificationManager::class.java).areNotificationsEnabled())
-            permission.launch("android.permission.POST_NOTIFICATIONS")
-        else startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName))
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) clearOldClip(this)
     }
-    fun connect()=connectAccount(config.getString("email",null))
-    fun connectAccount(address:String?){
-        message="Requesting read-only Gmail access…"
-        auth.authorize(request(address)).addOnSuccessListener { result->
-            if(result.hasResolution()) consent.launch(IntentSenderRequest.Builder(result.pendingIntent!!.intentSender).build())
-            else complete(result)
-        }.addOnFailureListener { message="Sign-in failed. Check Google Play services and OAuth registration." }
+
+    override fun onStop() {
+        // Keep history unlocked across configuration changes (e.g., rotation), but re-lock when backgrounded.
+        if (!isChangingConfigurations) {
+            viewModel.unlocked = false
+        }
+        super.onStop()
     }
-    private fun complete(result:AuthorizationResult){
+
+    fun notifications() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            !getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+        ) {
+            notificationPermission.launch("android.permission.POST_NOTIFICATIONS")
+        } else {
+            startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            )
+        }
+    }
+
+    fun connect() = connectAccount(config.getString("email", null))
+
+    fun connectAccount(address: String?) {
+        message = "Requesting read-only Gmail access…"
+        authClient.authorize(request(address))
+            .addOnSuccessListener { result ->
+                if (result.hasResolution()) {
+                    val sender = result.pendingIntent?.intentSender
+                    if (sender != null) {
+                        gmailConsent.launch(IntentSenderRequest.Builder(sender).build())
+                    } else {
+                        message = "Gmail authorization prompt unavailable."
+                    }
+                } else {
+                    completeAuthorization(result)
+                }
+            }
+            .addOnFailureListener {
+                message = "Sign-in failed. Check Google Play services and OAuth registration."
+            }
+    }
+
+    private fun completeAuthorization(result: AuthorizationResult) {
         lifecycleScope.launch {
             try {
-                val email=withContext(Dispatchers.IO){ Gmail(result.accessToken ?: throw NeedsLogin()).email() }
-                val previous=config.getString("email",null)
-                if(previous!=null && previous!=email && email !in mailboxes()){
-                    config.edit().putStringSet("others",config.getStringSet("others",emptySet()).orEmpty()+email)
-                        .putLong("start:"+email,System.currentTimeMillis()).apply()
+                val email = withContext(Dispatchers.IO) {
+                    Gmail(result.accessToken ?: throw NeedsLogin()).email()
                 }
-                if(previous==null) config.edit().putString("email",email).putLong("start",System.currentTimeMillis()).apply()
-                schedule(true)
-                reports(true)
-                schedule(expedited=true)
-                message="Connected. Watching new emails."
-            }catch(e:Exception){ message="Cannot read the Gmail profile. Check API access." }
+                val previous = config.getString("email", null)
+                if (previous != null && previous != email && email !in mailboxes()) {
+                    config.edit()
+                        .putStringSet("others", config.getStringSet("others", emptySet()).orEmpty() + email)
+                        .putLong("start:$email", System.currentTimeMillis())
+                        .apply()
+                }
+                if (previous == null) {
+                    config.edit()
+                        .putString("email", email)
+                        .putLong("start", System.currentTimeMillis())
+                        .apply()
+                }
+                schedule(periodic = true)
+                reports(enabled = true)
+                schedule(expedited = true)
+                message = "Connected. Watching new emails."
+            } catch (_: Exception) {
+                message = "Cannot read the Gmail profile. Check API access."
+            }
         }
     }
-    private val pushConsent=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){
-        if(it.resultCode==RESULT_OK && config.contains("email")){
-            config.edit().putBoolean("push",true).apply()
-            Push.renew(this)
-            message="Setting up push delivery…"
-        }else message="Push sign-in was cancelled or unavailable."
-    }
-    fun enablePush(){ pushConsent.launch(Push.signIn(this).signInIntent) }
-    fun erase()=verify { eraseLocal() }
-    private fun eraseLocal(){
-        clearOldClip(this,true)
-        Speaker.stop()
-        Push.disable(this)
-        WorkManager.getInstance(this).apply { cancelUniqueWork("mail"); cancelUniqueWork("reconcile"); cancelUniqueWork("evening"); cancelUniqueWork("recheck") }
-        synchronized(Store) {
-            Alerts.codes.clear()
-            getSystemService(NotificationManager::class.java).cancelAll()
-            Store.erase(this)
-        }
-        unlocked=false
-        message="Local data erased. Remove MailAlert in Google Account connections to revoke the Google grant."
-    }
-    fun verify(action:()->Unit){
-        val authTypes=BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        if(BiometricManager.from(this).canAuthenticate(authTypes)!=BiometricManager.BIOMETRIC_SUCCESS){
-            message="Set a secure screen lock in Android settings first."
+
+    fun enablePush() {
+        val email = config.getString("email", null)
+        if (email == null || !Push.ready) {
+            message = "Push delivery is unavailable in this build."
             return
         }
-        BiometricPrompt(this,mainExecutor,object:BiometricPrompt.AuthenticationCallback(){
-            override fun onAuthenticationSucceeded(result:BiometricPrompt.AuthenticationResult){ action() }
-            override fun onAuthenticationError(code:Int,error:CharSequence){ message=error.toString() }
-        }).authenticate(BiometricPrompt.PromptInfo.Builder().setTitle("Unlock MailAlert")
-            .setAllowedAuthenticators(authTypes).build())
+        message = "Confirming Google identity for push delivery…"
+        lifecycleScope.launch {
+            try {
+                val idToken = Push.requestIdentityToken(this@MainActivity, email)
+                config.edit().putBoolean("push", true).remove("watchError").remove("watchErrorCode").apply()
+                withContext(Dispatchers.IO) {
+                    val deviceToken = Tasks.await(Push.messaging(applicationContext).token, 20, TimeUnit.SECONDS)
+                    Push.register(idToken, deviceToken)
+                }
+                Push.renew(this@MainActivity)
+                message = "Setting up push delivery…"
+            } catch (_: Exception) {
+                message = "Push sign-in was cancelled or did not match your connected account."
+            }
+        }
+    }
+
+    fun erase() = verify { eraseLocal() }
+
+    private fun eraseLocal() {
+        val appContext = applicationContext
+        clearOldClip(this, force = true)
+        Speaker.stop()
+        viewModel.unlocked = false
+        viewModel.selectedBank = ""
+        viewModel.updateVaultState(connected = false, locked = false, generation = 0L)
+
+        lifecycleScope.launch {
+            Push.disable(appContext)
+            Push.clearCredentialState(appContext)
+            withContext(Dispatchers.IO) {
+                WorkManager.getInstance(appContext).cancelAllWork()
+                synchronized(Store) {
+                    Alerts.codes.clear()
+                    appContext.getSystemService(NotificationManager::class.java).cancelAll()
+                    Store.erase(appContext)
+                }
+            }
+            revision++
+            message = "Local data erased. Remove MailAlert in Google Account connections to revoke the Google grant."
+        }
+    }
+
+    fun verify(action: () -> Unit) {
+        val authTypes = BiometricManager.Authenticators.BIOMETRIC_WEAK or
+            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        if (BiometricManager.from(this).canAuthenticate(authTypes) != BiometricManager.BIOMETRIC_SUCCESS) {
+            message = "Set a secure screen lock in Android settings first."
+            return
+        }
+        BiometricPrompt(
+            this,
+            mainExecutor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    action()
+                }
+
+                override fun onAuthenticationError(code: Int, error: CharSequence) {
+                    message = error.toString()
+                }
+            }
+        ).authenticate(
+            BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Unlock MailAlert")
+                .setAllowedAuthenticators(authTypes)
+                .build()
+        )
     }
 }
