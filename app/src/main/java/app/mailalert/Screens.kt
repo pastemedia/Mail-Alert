@@ -658,9 +658,22 @@ private fun Preferences(
         }
         Panel(Modifier.testTag("about_panel")) {
             Heading("About")
-            Note("MailAlert ${BuildConfig.VERSION_NAME}")
-            Note("Author · SB Luwang\nPublisher · Omega Offset Printers")
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "MailAlert ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+                fontWeight = FontWeight.Bold
+            )
+            Note(
+                "Private Android alerts for Indian bank transaction emails and OTPs — works 100% locally on your phone with zero ads, zero SMS permissions, and optional Bring-Your-Own Firebase."
+            )
+            Note(
+                "Author · SB Luwang\n" +
+                    "Publisher · Omega Offset Printers\n" +
+                    "Languages · English, हिन्दी, বাংলা, ꯃꯤꯇꯩꯂꯣꯟ"
+            )
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedButton(
                     onClick = {
                         runCatching {
@@ -668,7 +681,45 @@ private fun Preferences(
                         }.onFailure { activity.message = "omegaoffsetprinters.in" }
                     }
                 ) {
-                    Text("omegaoffsetprinters.in")
+                    Text("Website")
+                }
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            activity.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/pastemedia/Mail-Alert/releases"))
+                            )
+                        }.onFailure { activity.message = "github.com/pastemedia/Mail-Alert" }
+                    }
+                ) {
+                    Text("Updates & Source")
+                }
+            }
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            activity.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/pastemedia/Mail-Alert/blob/main/PRIVACY.md"))
+                            )
+                        }.onFailure { activity.message = "See PRIVACY.md on GitHub" }
+                    }
+                ) {
+                    Text("Privacy Policy")
+                }
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            activity.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/pastemedia/Mail-Alert/blob/main/TERMS.md"))
+                            )
+                        }.onFailure { activity.message = "See TERMS.md on GitHub" }
+                    }
+                ) {
+                    Text("Terms of Use")
                 }
                 TextButton(
                     onClick = {
@@ -677,9 +728,10 @@ private fun Preferences(
                         }.onFailure { activity.message = "Mail@omegaoffsetprinters.com" }
                     }
                 ) {
-                    Text("Mail@omegaoffsetprinters.com")
+                    Text("Support")
                 }
             }
+            Note("Contact · Mail@omegaoffsetprinters.com\nIndependent email reader, not a bank service. Always confirm settlement in your bank app.")
         }
     }
 
