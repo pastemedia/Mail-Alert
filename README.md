@@ -36,7 +36,7 @@ To connect your own Gmail on a personal test APK, register the APK's signing cer
 1. Create or select a project in [Google Cloud Console](https://console.cloud.google.com/?utm_source=antigravity) and enable the [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com?utm_source=antigravity).
 2. Under **Google Auth Platform**, configure Branding and Audience (**External → Testing** for personal use, and add your Gmail address as a test user). Under **Data Access**, add `https://www.googleapis.com/auth/gmail.readonly`.
 3. Under **Clients**, create an **Android** OAuth client with package name `app.mailalert` and the signing SHA-1 of your APK:
-   - Supplied v0.4 test APK SHA-1: `75:95:EF:DF:5B:55:43:8A:79:F6:F8:45:CE:B5:4B:9E:7F:13:9E:50`
+   - Supplied GitHub Release test APK: copy the **Signing SHA-1** listed in the [GitHub Release notes](https://github.com/pastemedia/Mail-Alert/releases/latest) for the APK you downloaded.
    - Locally built APKs: run `./gradlew signingReport` to get your own SHA-1. Never reuse a test certificate for public store distribution.
 4. In MailAlert, follow the 3-step **Easy Setup** card on Home:
    - **Step 1:** Allow notifications.
