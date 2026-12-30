@@ -88,4 +88,14 @@ class MailExtractorTest {
         )
         assertFalse(MailExtractor.isAuthenticatedSender(nonGoogleMx, "hdfcbank.com"))
     }
+
+    @Test
+    fun boundedResponseReaderAcceptsValidPayloadAndRejectsOversizedStream() {
+        val small = "hello world".toByteArray(Charsets.UTF_8)
+        assertEquals("hello world", Gmail.readBoundedUtf8(small.inputStream(), maxBytes = 64))
+
+        val oversized = ByteArray(100) { 'a'.code.toByte() }
+        val result = runCatching { Gmail.readBoundedUtf8(oversized.inputStream(), maxBytes = 64) }
+        assertTrue(result.isFailure)
+    }
 }

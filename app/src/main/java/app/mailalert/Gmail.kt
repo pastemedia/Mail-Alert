@@ -23,9 +23,13 @@ import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Tasks
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.InputStream
 import java.net.URL
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
 
@@ -44,6 +48,22 @@ class Gmail(private val token: String) {
     companion object {
         const val MAX_PAGES = 5
         const val MAX_MESSAGES_PER_SYNC = 500
+        const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+        private val safeSenderEmail = Regex("""^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$""")
+
+        internal fun readBoundedUtf8(stream: InputStream, maxBytes: Int = MAX_RESPONSE_BYTES): String {
+            val out = ByteArrayOutputStream()
+            val chunk = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val n = stream.read(chunk)
+                if (n <= 0) break
+                total += n
+                if (total > maxBytes) throw IOException("Response exceeds size limit")
+                out.write(chunk, 0, n)
+            }
+            return out.toString(Charsets.UTF_8.name())
+        }
     }
 
     private fun requestJson(path: String, body: JSONObject? = null): JSONObject {
@@ -62,7 +82,7 @@ class Gmail(private val token: String) {
                 conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             }
             return when (val status = conn.responseCode) {
-                200 -> conn.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+                200 -> conn.inputStream.use { JSONObject(readBoundedUtf8(it)) }
                 401, 403 -> throw NeedsLogin()
                 404 -> if (path.startsWith("messages/")) throw FileNotFoundException() else throw GmailHttpException(status, retryable = false)
                 429, 500, 502, 503, 504 -> throw GmailHttpException(status, retryable = true)
@@ -84,7 +104,8 @@ class Gmail(private val token: String) {
     fun email(): String = requestJson("profile").getString("emailAddress")
 
     fun ids(since: Long, extra: Set<String>, maxPages: Int = MAX_PAGES): List<String> {
-        val hosts = (banks.values.joinToString(" ").split(" ") + extra).joinToString(" ") { "from:$it" }
+        val sanitizedExtra = extra.map { it.trim().lowercase() }.filter { safeSenderEmail.matches(it) }
+        val hosts = (banks.values.joinToString(" ").split(" ") + sanitizedExtra).joinToString(" ") { "from:$it" }
         val query = "after:${since / 1000} -in:sent -in:drafts {$hosts OTP \"one time\" \"one-time\" \"verification code\" \"login code\"}"
         val result = mutableListOf<String>()
         var pageToken = ""
@@ -294,93 +315,137 @@ class Sync(private val context: Context, params: WorkerParameters) : Worker(cont
         val since = if (backfill > 0) minOf(start, backfill) else queryStart(start, lastSync)
         val ids = api.ids(since, extraSenders)
 
-        for (rawId in (ids + pendingByMessage.keys).distinct()) {
+        val candidates = (ids + pendingByMessage.keys).distinct()
+        val toFetch = synchronized(Store) {
             if (!active()) return
-            val recordId = if (primary) rawId else "$account:$rawId"
-            val replay = rawId in pendingByMessage
-            if (!replay && synchronized(Store) { !active() || Store.records(context).seen(recordId) }) continue
-
-            val (date, alert) = try {
-                api.read(rawId, extraSenders)
-            } catch (_: FileNotFoundException) {
-                synchronized(Store) { if (active()) Store.records(context).delivered(recordId) }
-                continue
+            val db = Store.records(context)
+            candidates.mapNotNull { rawId ->
+                val recordId = if (primary) rawId else "$account:$rawId"
+                val replay = rawId in pendingByMessage
+                if (!replay && db.seen(recordId)) null else Triple(rawId, recordId, replay)
             }
+        }
 
-            synchronized(Store) {
+        val fetchPool = if (toFetch.size > 1) Executors.newFixedThreadPool(minOf(4, toFetch.size)) else null
+        try {
+            for (chunk in toFetch.chunked(8)) {
                 if (!active()) return
-                val db = Store.records(context)
-                val current = System.currentTimeMillis()
-                val cutoff = current - prefs.getInt("keep", 180) * DAY
-                var handled = true
-
-                if (date >= cutoff &&
-                    (replay || date >= since) &&
-                    alert != null &&
-                    (date >= start || backfill > 0) &&
-                    date <= current + 60_000
-                ) {
-                    val isDebit = alert.kind == Kind.Debit
-                    val isFinancial = isDebit || alert.kind == Kind.Credit
-                    val existing = db.get(recordId)
-                    val isDuplicate = isFinancial &&
-                        existing == null &&
-                        alert.ref.isNotBlank() &&
-                        db.duplicate(alert.bank, alert.ref, isDebit, alert.amount, alert.last4)
-
-                    if (!isDuplicate) {
-                        val entry = Entry(
-                            id = recordId,
-                            time = date,
-                            bank = alert.bank,
-                            debit = isDebit,
-                            amount = alert.amount,
-                            account = alert.last4,
-                            method = alert.rail,
-                            party = alert.party,
-                            ref = alert.ref,
-                            event = alert.event,
-                            category = category(alert.party),
-                            source = account,
-                            paymentId = alert.paymentId
-                        )
-                        val flag = if (isDebit && prefs.getBoolean("fraud", true)) {
-                            concern(entry, db.previous(alert.bank, alert.last4, date - 30 * DAY, date))
-                        } else {
-                            null
+                val fetched: List<Pair<Triple<String, String, Boolean>, kotlin.Result<Pair<Long, Alert?>?>>> =
+                    if (fetchPool == null || chunk.size == 1) {
+                        chunk.map { item ->
+                            val outcome = runCatching {
+                                try {
+                                    api.read(item.first, extraSenders)
+                                } catch (_: FileNotFoundException) {
+                                    null
+                                }
+                            }
+                            item to outcome
                         }
-                        val isLive = eligible(date, start, current, alert.kind) &&
-                            (replay || existing == null) &&
-                            existing?.event.orEmpty() !in setOf("Ignored", "Edited", "Legacy")
+                    } else {
+                        val futures = chunk.map { item ->
+                            fetchPool.submit(Callable {
+                                val outcome = runCatching {
+                                    try {
+                                        api.read(item.first, extraSenders)
+                                    } catch (_: FileNotFoundException) {
+                                        null
+                                    }
+                                }
+                                item to outcome
+                            })
+                        }
+                        futures.map { it.get() }
+                    }
 
-                        // Persist only the Gmail pointer, never an OTP or the original email.
-                        if (isLive) {
-                            db.queue(
-                                Pending(
+                for ((item, outcome) in fetched) {
+                    if (!active()) return
+                    val (rawId, recordId, replay) = item
+                    val readResult = outcome.getOrElse { throw it }
+                    if (readResult == null) {
+                        synchronized(Store) { if (active()) Store.records(context).delivered(recordId) }
+                        continue
+                    }
+                    val (date, alert) = readResult
+
+                    synchronized(Store) {
+                        if (!active()) return
+                        val db = Store.records(context)
+                        val current = System.currentTimeMillis()
+                        val cutoff = current - prefs.getInt("keep", 180) * DAY
+                        var handled = true
+
+                        if (date >= cutoff &&
+                            (replay || date >= since) &&
+                            alert != null &&
+                            (date >= start || backfill > 0) &&
+                            date <= current + 60_000
+                        ) {
+                            val isDebit = alert.kind == Kind.Debit
+                            val isFinancial = isDebit || alert.kind == Kind.Credit
+                            val existing = db.get(recordId)
+                            val isDuplicate = isFinancial &&
+                                existing == null &&
+                                alert.ref.isNotBlank() &&
+                                db.duplicate(alert.bank, alert.ref, isDebit, alert.amount, alert.last4)
+
+                            if (!isDuplicate) {
+                                val entry = Entry(
                                     id = recordId,
+                                    time = date,
+                                    bank = alert.bank,
+                                    debit = isDebit,
+                                    amount = alert.amount,
+                                    account = alert.last4,
+                                    method = alert.rail,
+                                    party = alert.party,
+                                    ref = alert.ref,
+                                    event = alert.event,
+                                    category = category(alert.party),
                                     source = account,
-                                    message = rawId,
-                                    until = date + if (alert.kind == Kind.OTP) alert.validity else DAY
+                                    paymentId = alert.paymentId
                                 )
-                            )
+                                val flag = if (isDebit && prefs.getBoolean("fraud", true)) {
+                                    concern(entry, db.previous(alert.bank, alert.last4, date - 30 * DAY, date))
+                                } else {
+                                    null
+                                }
+                                val isLive = eligible(date, start, current, alert.kind) &&
+                                    (replay || existing == null) &&
+                                    existing?.event.orEmpty() !in setOf("Ignored", "Edited", "Legacy")
+
+                                // Persist only the Gmail pointer, never an OTP or the original email.
+                                if (isLive) {
+                                    db.queue(
+                                        Pending(
+                                            id = recordId,
+                                            source = account,
+                                            message = rawId,
+                                            until = date + if (alert.kind == Kind.OTP) alert.validity else DAY
+                                        )
+                                    )
+                                }
+                                if (isFinancial && existing == null) db.save(entry)
+                                if (isLive) {
+                                    handled = Alerts.post(
+                                        context,
+                                        recordId,
+                                        date,
+                                        alert,
+                                        flag = flag,
+                                        source = account,
+                                        replay = replay
+                                    )
+                                }
+                            }
                         }
-                        if (isFinancial && existing == null) db.save(entry)
-                        if (isLive) {
-                            handled = Alerts.post(
-                                context,
-                                recordId,
-                                date,
-                                alert,
-                                flag = flag,
-                                source = account,
-                                replay = replay
-                            )
-                        }
+                        db.mark(Seen(recordId, current))
+                        if (handled) db.delivered(recordId)
                     }
                 }
-                db.mark(Seen(recordId, current))
-                if (handled) db.delivered(recordId)
             }
+        } finally {
+            fetchPool?.shutdownNow()
         }
 
         synchronized(Store) {

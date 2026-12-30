@@ -8,7 +8,6 @@ import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
-import androidx.credentials.exceptions.NoCredentialException
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -20,7 +19,6 @@ import androidx.work.workDataOf
 import com.google.android.gms.auth.GoogleAuthUtil
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.tasks.Tasks
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
@@ -47,31 +45,17 @@ object Push {
     fun isMerchantReady(context: Context): Boolean = activeConfig(context).isMerchantReady
 
     /**
-     * Interactive Google ID sign-in via AndroidX Credential Manager for enabling push delivery.
-     * Falls back to explicit Sign-In with Google when no cached One-Tap credential exists,
-     * and verifies that the selected account matches the connected primary Gmail address.
+     * Explicit Google ID sign-in via AndroidX Credential Manager for enabling push delivery,
+     * verifying that the selected account matches the connected primary Gmail address.
      */
     suspend fun requestIdentityToken(activity: Activity, expectedEmail: String): String {
         val cfg = activeConfig(activity)
         require(cfg.webClientId.isNotBlank()) { "Web Client ID is not configured" }
         val manager = CredentialManager.create(activity)
-        val oneTapRequest = GetCredentialRequest.Builder()
-            .addCredentialOption(
-                GetGoogleIdOption.Builder()
-                    .setServerClientId(cfg.webClientId)
-                    .setFilterByAuthorizedAccounts(false)
-                    .setAutoSelectEnabled(false)
-                    .build()
-            )
+        val signInRequest = GetCredentialRequest.Builder()
+            .addCredentialOption(GetSignInWithGoogleOption.Builder(cfg.webClientId).build())
             .build()
-        val response = try {
-            manager.getCredential(activity, oneTapRequest)
-        } catch (_: NoCredentialException) {
-            val fallbackRequest = GetCredentialRequest.Builder()
-                .addCredentialOption(GetSignInWithGoogleOption.Builder(cfg.webClientId).build())
-                .build()
-            manager.getCredential(activity, fallbackRequest)
-        }
+        val response = manager.getCredential(activity, signInRequest)
         val credential = response.credential
         require(
             credential is CustomCredential &&
@@ -165,7 +149,7 @@ object Push {
         )
     }
 
-    fun disable(context: Context) {
+    fun disable(context: Context, resetApp: Boolean = false) {
         val prefs = context.config
         val wasEnabled = prefs.getBoolean("push", false)
         val email = prefs.getString("email", null)
@@ -178,8 +162,8 @@ object Push {
             .apply()
         WorkManager.getInstance(context).cancelUniqueWork("watch")
 
+        val appContext = context.applicationContext
         if (cfg.isPushReady && wasEnabled && email != null) {
-            val appContext = context.applicationContext
             val service = messaging(appContext)
             val pool = Executors.newSingleThreadExecutor()
             pool.execute {
@@ -193,11 +177,14 @@ object Push {
                     // Offline routes expire automatically. Local reception stops immediately.
                 } finally {
                     if (!appContext.config.getBoolean("push", false)) {
-                        service.deleteToken()
+                        runCatching { Tasks.await(service.deleteToken(), 10, TimeUnit.SECONDS) }
+                        if (resetApp) resetFirebaseApp(appContext)
                     }
                     pool.shutdown()
                 }
             }
+        } else if (resetApp) {
+            resetFirebaseApp(appContext)
         }
     }
 
@@ -214,7 +201,9 @@ object Push {
     }
 
     fun post(endpoint: String, idToken: String, data: JSONObject) {
-        require(endpoint.startsWith("https://"))
+        require(CloudConfig.isAllowedRelayEndpoint(endpoint)) {
+            "Relay endpoint must be an HTTPS Cloud Functions or Cloud Run URL"
+        }
         val conn = URL(endpoint).openConnection() as HttpsURLConnection
         try {
             conn.instanceFollowRedirects = false

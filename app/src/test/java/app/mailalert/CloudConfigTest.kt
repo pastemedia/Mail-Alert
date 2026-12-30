@@ -100,4 +100,29 @@ class CloudConfigTest {
         assertFalse(localOnly.isPushReady)
         assertFalse(localOnly.isMerchantReady)
     }
+
+    @Test
+    fun relayUrlAllowlistRejectsArbitraryDomainsCredentialsAndQueries() {
+        assertTrue(CloudConfig.isAllowedRelayEndpoint("https://asia-south1-my-app.cloudfunctions.net/register"))
+        assertTrue(CloudConfig.isAllowedRelayEndpoint("https://register-abc123-el.a.run.app/register"))
+
+        assertFalse(CloudConfig.isAllowedRelayEndpoint("https://evil.example.com/register"))
+        assertFalse(CloudConfig.isAllowedRelayEndpoint("https://evil.cloudfunctions.net.attacker.com/register"))
+        assertFalse(CloudConfig.isAllowedRelayEndpoint("https://user:pass@asia-south1-my-app.cloudfunctions.net/register"))
+        assertFalse(CloudConfig.isAllowedRelayEndpoint("https://asia-south1-my-app.cloudfunctions.net/register?x=1"))
+        assertFalse(CloudConfig.isAllowedRelayEndpoint("https://asia-south1-my-app.cloudfunctions.net/register#frag"))
+        assertFalse(CloudConfig.isAllowedRelayEndpoint("https://127.0.0.1/register"))
+        assertFalse(CloudConfig.isAllowedRelayEndpoint("https://asia-south1-my-app.cloudfunctions.net:8443/register"))
+        assertFalse(CloudConfig.isAllowedRelayEndpoint("https://asia-south1-my-app.cloudfunctions.net/"))
+        assertFalse(CloudConfig.isAllowedRelayEndpoint("https://asia-south1-my-app.cloudfunctions.net/../other"))
+    }
+
+    @Test
+    fun rejectsOversizedAndDeeplyNestedJson() {
+        val deeplyNested = "{\"a\":".repeat(50) + "1" + "}".repeat(50)
+        assertTrue(CloudConfig.parseGoogleServicesJson(deeplyNested).isFailure)
+
+        val oversized = "{" + " ".repeat(CloudConfig.MAX_JSON_BYTES + 10) + "}"
+        assertTrue(CloudConfig.parseGoogleServicesJson(oversized).isFailure)
+    }
 }

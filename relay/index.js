@@ -54,6 +54,9 @@ exports.register = onRequest(
     if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
       return res.sendStatus(400)
     }
+    if (Object.keys(req.body).length > 8) {
+      return res.sendStatus(400)
+    }
 
     const claims = await verifyBearerClaims(req)
     if (!claims) return res.sendStatus(401)
@@ -154,7 +157,11 @@ exports.verifyPayment = onRequest(
           signal: AbortSignal.timeout(6500)
         }
       )
-      if (!response.ok) return res.sendStatus(409)
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) return res.sendStatus(503)
+        if (response.status >= 500 || response.status === 429) return res.sendStatus(502)
+        return res.sendStatus(409)
+      }
       payment = await response.json()
     } catch (err) {
       const isTimeout = err?.name === 'TimeoutError' || err?.name === 'AbortError'

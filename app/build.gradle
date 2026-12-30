@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace 'app.mailalert'
-    compileSdk 35
+    compileSdk 36
 
     defaultConfig {
         ['PROJECT_ID', 'APP_ID', 'API_KEY', 'SENDER_ID', 'WEB_CLIENT', 'RELAY_URL', 'VERIFY_URL'].each { key ->
@@ -16,7 +16,7 @@ android {
         }
         applicationId 'app.mailalert'
         minSdk 29
-        targetSdk 35
+        targetSdk 36
         versionCode 4
         versionName '0.4'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'

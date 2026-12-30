@@ -32,14 +32,15 @@ data class FirebaseConfig(
     val isPushReady: Boolean
         get() = hasFirebaseApp &&
             webClientId.isNotBlank() &&
-            relayUrl.startsWith("https://")
+            CloudConfig.isAllowedRelayEndpoint(relayUrl)
 
     val isMerchantReady: Boolean
-        get() = isPushReady && verifyUrl.startsWith("https://")
+        get() = isPushReady && CloudConfig.isAllowedRelayEndpoint(verifyUrl)
 }
 
 object CloudConfig {
     const val PACKAGE_NAME = "app.mailalert"
+    const val MAX_JSON_BYTES = 256 * 1024
 
     private const val KEY_CUSTOM = "fb_custom_enabled"
     private const val KEY_PROJECT_ID = "fb_project_id"
@@ -54,6 +55,28 @@ object CloudConfig {
     private val senderIdRegex = Regex("""^\d{6,20}$""")
     private val appIdRegex = Regex("""^1:\d+:android:[a-fA-F0-9]+$""")
     private val webClientRegex = Regex("""^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$""")
+    private val allowedRelayHostRegex = Regex(
+        """^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.(?:cloudfunctions\.net|run\.app)$"""
+    )
+
+    /**
+     * Validates that a relay or merchant verification endpoint is a clean HTTPS URL on
+     * Google Cloud Functions (`*.cloudfunctions.net`) or Cloud Run (`*.run.app`) with no
+     * embedded credentials, query strings, fragments, or non-standard ports, preventing
+     * Google ID tokens from being sent to untrusted hosts.
+     */
+    fun isAllowedRelayEndpoint(rawUrl: String): Boolean {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty() || trimmed.length > 512) return false
+        val uri = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return false
+        if (!uri.scheme.equals("https", ignoreCase = true)) return false
+        if (uri.rawUserInfo != null || uri.rawQuery != null || uri.rawFragment != null) return false
+        if (uri.port != -1 && uri.port != 443) return false
+        val host = uri.host?.lowercase() ?: return false
+        if (!allowedRelayHostRegex.matches(host)) return false
+        val path = uri.rawPath.orEmpty()
+        return path.startsWith("/") && path.length > 1 && !path.contains("..")
+    }
 
     fun builtIn(): FirebaseConfig {
         val cfg = FirebaseConfig(
@@ -137,11 +160,11 @@ object CloudConfig {
         if (config.webClientId.isNotBlank() && !webClientRegex.matches(config.webClientId.trim())) {
             errors.add("Web Client ID should end with .apps.googleusercontent.com.")
         }
-        if (config.relayUrl.isNotBlank() && !config.relayUrl.trim().startsWith("https://")) {
-            errors.add("Relay URL must start with https://.")
+        if (config.relayUrl.isNotBlank() && !isAllowedRelayEndpoint(config.relayUrl)) {
+            errors.add("Relay URL must be an https:// Cloud Functions (*.cloudfunctions.net) or Cloud Run (*.run.app) endpoint.")
         }
-        if (config.verifyUrl.isNotBlank() && !config.verifyUrl.trim().startsWith("https://")) {
-            errors.add("Merchant verify URL must start with https://.")
+        if (config.verifyUrl.isNotBlank() && !isAllowedRelayEndpoint(config.verifyUrl)) {
+            errors.add("Merchant verify URL must be an https:// Cloud Functions (*.cloudfunctions.net) or Cloud Run (*.run.app) endpoint.")
         }
         return errors
     }
@@ -154,6 +177,9 @@ object CloudConfig {
         rawJson: String,
         expectedPackage: String = PACKAGE_NAME
     ): Result<FirebaseConfig> = runCatching {
+        if (rawJson.length > MAX_JSON_BYTES) {
+            throw IllegalArgumentException("That file is too large to be a google-services.json file.")
+        }
         val root = SimpleJson.parseObject(rawJson)
             ?: throw IllegalArgumentException("This file does not look like a valid google-services.json file.")
 
@@ -215,9 +241,11 @@ object CloudConfig {
  * Minimal RFC 8259 JSON parser used for `google-services.json` without external dependencies.
  */
 internal object SimpleJson {
+    private const val MAX_DEPTH = 32
+
     fun parseObject(input: String): Map<String, Any?>? {
         val reader = Reader(input)
-        val value = reader.readValue()
+        val value = reader.readValue(0)
         reader.skipWhitespace()
         if (!reader.eof()) return null
         @Suppress("UNCHECKED_CAST")
@@ -233,12 +261,13 @@ internal object SimpleJson {
             while (pos < text.length && text[pos] in " \t\r\n") pos++
         }
 
-        fun readValue(): Any? {
+        fun readValue(depth: Int): Any? {
+            if (depth > MAX_DEPTH) throw IllegalArgumentException("JSON nesting too deep")
             skipWhitespace()
             if (eof()) throw IllegalArgumentException("Unexpected end of JSON")
             return when (text[pos]) {
-                '{' -> readObject()
-                '[' -> readArray()
+                '{' -> readObject(depth + 1)
+                '[' -> readArray(depth + 1)
                 '"' -> readString()
                 't' -> readLiteral("true", true)
                 'f' -> readLiteral("false", false)
@@ -248,7 +277,7 @@ internal object SimpleJson {
             }
         }
 
-        private fun readObject(): Map<String, Any?> {
+        private fun readObject(depth: Int): Map<String, Any?> {
             pos++ // '{'
             val map = LinkedHashMap<String, Any?>()
             skipWhitespace()
@@ -263,7 +292,7 @@ internal object SimpleJson {
                 skipWhitespace()
                 if (eof() || text[pos] != ':') throw IllegalArgumentException("Expected ':' at $pos")
                 pos++
-                map[key] = readValue()
+                map[key] = readValue(depth)
                 skipWhitespace()
                 if (eof()) throw IllegalArgumentException("Unterminated object")
                 when (text[pos]) {
@@ -277,7 +306,7 @@ internal object SimpleJson {
             }
         }
 
-        private fun readArray(): List<Any?> {
+        private fun readArray(depth: Int): List<Any?> {
             pos++ // '['
             val list = ArrayList<Any?>()
             skipWhitespace()
@@ -286,7 +315,7 @@ internal object SimpleJson {
                 return list
             }
             while (true) {
-                list.add(readValue())
+                list.add(readValue(depth))
                 skipWhitespace()
                 if (eof()) throw IllegalArgumentException("Unterminated array")
                 when (text[pos]) {

@@ -195,14 +195,32 @@ fun OwnFirebaseDialog(
         scope.launch {
             val content = withContext(Dispatchers.IO) {
                 runCatching {
-                    activity.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    activity.contentResolver.openInputStream(uri)?.use { stream ->
+                        val buffer = ByteArray(CloudConfig.MAX_JSON_BYTES + 1)
+                        var offset = 0
+                        while (offset < buffer.size) {
+                            val read = stream.read(buffer, offset, buffer.size - offset)
+                            if (read <= 0) break
+                            offset += read
+                        }
+                        if (offset > CloudConfig.MAX_JSON_BYTES) {
+                            return@use null to "That file is too large to be a google-services.json file."
+                        }
+                        String(buffer, 0, offset, Charsets.UTF_8) to null
+                    }
                 }.getOrNull()
             }
-            if (content.isNullOrBlank()) {
+            val fileError = content?.second
+            if (fileError != null) {
+                errorText = fileError
+                return@launch
+            }
+            val rawJson = content?.first
+            if (rawJson.isNullOrBlank()) {
                 errorText = "Could not read that file. Please choose your google-services.json file."
                 return@launch
             }
-            CloudConfig.parseGoogleServicesJson(content)
+            CloudConfig.parseGoogleServicesJson(rawJson)
                 .onSuccess { parsed ->
                     projectId = parsed.projectId
                     senderId = parsed.senderId

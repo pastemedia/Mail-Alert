@@ -147,7 +147,13 @@ fun workbook(rows: List<Entry>, out: OutputStream) {
         fun writeRow(cells: List<String>, header: Boolean = false) {
             put("<row>")
             cells.forEachIndexed { colIndex, raw ->
-                val safe = raw.filter { it.code >= 32 }
+                val cleaned = raw.filter { it.code >= 32 }
+                val neutralized = if (colIndex != 3 && !header && cleaned.isNotEmpty() && cleaned[0] in "=+-@") {
+                    "'$cleaned"
+                } else {
+                    cleaned
+                }
+                val safe = neutralized
                     .replace("&", "&amp;")
                     .replace("<", "&lt;")
                     .replace(">", "&gt;")

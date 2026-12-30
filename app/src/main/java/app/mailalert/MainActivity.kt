@@ -240,7 +240,7 @@ class MainActivity : FragmentActivity() {
         viewModel.updateVaultState(connected = false, locked = false, generation = 0L)
 
         lifecycleScope.launch {
-            Push.disable(appContext)
+            Push.disable(appContext, resetApp = true)
             Push.clearCredentialState(appContext)
             withContext(Dispatchers.IO) {
                 WorkManager.getInstance(appContext).cancelAllWork()
@@ -255,11 +255,15 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    fun verify(action: () -> Unit) {
+    fun verify(requireLock: Boolean = false, action: () -> Unit) {
         val authTypes = BiometricManager.Authenticators.BIOMETRIC_WEAK or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
         if (BiometricManager.from(this).canAuthenticate(authTypes) != BiometricManager.BIOMETRIC_SUCCESS) {
-            message = "Set a secure screen lock in Android settings first."
+            if (requireLock) {
+                message = "Set a secure screen lock in Android settings first."
+            } else {
+                action()
+            }
             return
         }
         BiometricPrompt(

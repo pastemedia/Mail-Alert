@@ -109,6 +109,10 @@ test('registration validates method, body, identity, security headers, and ignor
   assert.equal((await callRegister({ auth: 'Bearer wrong', body: { token: 'x'.repeat(120) } })).status, 401)
   assert.equal((await callRegister({ auth: 'Bearer unverified', body: { token: 'x'.repeat(120) } })).status, 401)
   assert.equal((await callRegister({ body: { token: 'short' } })).status, 400)
+  assert.equal(
+    (await callRegister({ body: { token: 'x'.repeat(120), a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8 } })).status,
+    400
+  )
   assert.equal(collectionMap('mailalertDevices').size, 0)
 
   const ok = await callRegister({
@@ -208,6 +212,15 @@ test('merchant endpoint enforces headers, method, auth, owner, upstream errors, 
     process.env.RAZORPAY_SECRET = 'mock'
     assert.equal((await call()).status, 204)
     assert.equal((await call()).status, 409)
+
+    global.fetch = async () => ({ ok: false, status: 401 })
+    assert.equal((await call({ payload: { ...body, id: 'pay_77777777777777' } })).status, 503)
+
+    global.fetch = async () => ({ ok: false, status: 502 })
+    assert.equal((await call({ payload: { ...body, id: 'pay_66666666666666' } })).status, 502)
+
+    global.fetch = async () => ({ ok: false, status: 404 })
+    assert.equal((await call({ payload: { ...body, id: 'pay_55555555555555' } })).status, 409)
 
     global.fetch = async () => {
       const err = new Error('Timed out')

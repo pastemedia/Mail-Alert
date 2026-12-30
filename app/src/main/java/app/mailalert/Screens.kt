@@ -281,7 +281,7 @@ fun MailApp(activity: MainActivity) {
                             Panel {
                                 Heading("History locked")
                                 Note("Your transaction history is encrypted on this phone. Unlock with fingerprint, face, or screen PIN.")
-                                Button(onClick = { activity.verify { vm.unlocked = true } }) {
+                                Button(onClick = { activity.verify(requireLock = true) { vm.unlocked = true } }) {
                                     Text(activity.label("Unlock history"))
                                 }
                             }
@@ -628,7 +628,7 @@ private fun Preferences(
                 Switch(
                     checked = prefs.getBoolean("lock", false),
                     onCheckedChange = { value ->
-                        activity.verify {
+                        activity.verify(requireLock = value) {
                             activity.unlocked = true
                             prefs.edit().putBoolean("lock", value).apply()
                         }
